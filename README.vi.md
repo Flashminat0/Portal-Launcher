@@ -12,15 +12,17 @@ Màn hình chính gọn nhẹ cho PlayStation Portal chạy Android. Làm riêng
 ## Có gì
 
 - **Một hàng app**, app mở gần nhất đứng đầu. Hai mục: Trò chơi và Đa phương tiện.
+- **Ghim app** để app đó luôn đứng đầu hàng.
 - **Thư viện** chứa mọi app. Bạn tự chọn app nào hiện ở màn chính.
 - **Màn chào** có giờ và ngày khi máy bật lên ở màn chính.
 - **Điều khiển nhanh**: âm lượng, độ sáng, Bluetooth, Wi-Fi, tiếng khi bấm, rung tay cầm.
 - **Ảnh nền**: theo màu của app, năm cảnh có sẵn, hoặc ảnh của bạn.
 - **Ảnh đại diện** ở góc trên: chọn một con mèo hoặc ảnh của bạn.
 - **Báo pin** khi còn 20% và khi sạc đầy, lúc bạn đang ở màn chính.
+- **Cập nhật ngay trong app**: Điều khiển nhanh > Thông tin > Kiểm tra cập nhật. Android sẽ hỏi trước khi cài.
 - **Tiếng Việt và tiếng Anh**, theo ngôn ngữ của máy.
 
-App chỉ khoảng 100 KB, không cần đăng nhập, không quảng cáo và không có quyền vào mạng. Không có gì chạy nền nên lúc để yên gần như không tốn pin.
+App chỉ khoảng 100 KB, không cần đăng nhập, không quảng cáo. App chỉ vào mạng khi bạn bấm **Kiểm tra cập nhật**, không bao giờ tự vào. Không có gì chạy nền nên lúc để yên gần như không tốn pin.
 
 ## Demo
 
@@ -56,9 +58,10 @@ Muốn quay lại như cũ, chọn lại màn hình chính cũ ở đúng chỗ 
 
 ### Tùy chọn
 
+- **Tắt màn hình:** bấm nút nguồn cạnh ảnh đại diện rồi cho phép một lần. Android gọi đây là "ứng dụng quản trị thiết bị", launcher chỉ xin đúng quyền khóa màn hình. Muốn gỡ launcher thì tắt quyền này trước trong phần quản trị thiết bị của Android.
 - **Độ sáng:** mở Điều khiển nhanh, bấm Độ sáng và cho phép một lần.
 - **Bỏ màn khóa khi máy ngủ lúc đang ở app khác:** chỗ đó là màn khóa của Android. Muốn tắt, vào **Cài đặt > Bảo mật > Khóa màn hình**, chọn **Không có**. Khi đó bấm nút nguồn là vào thẳng, kể cả lúc lỡ tay.
-- **App Remote Play tự mở mỗi lần bật màn hình:** tay cầm của Portal nối lại qua USB mỗi lần máy thức, có app tự mở khi thấy tín hiệu đó. Cài thêm `Quiet-Pad.apk` ở cùng trang tải. Nếu Android hỏi dùng app nào cho thiết bị USB, chọn **Không tự mở app** và **Luôn chọn**.
+- **App Remote Play tự mở mỗi lần bật màn hình:** tay cầm của Portal nối lại qua USB mỗi lần máy thức, có app tự mở khi thấy tín hiệu đó. Portal Launcher nhận tín hiệu đó thay cho chúng. Lần đầu Android sẽ hỏi dùng app nào cho thiết bị USB: chọn **Portal Launcher** (Không tự mở app) và **Luôn chọn**. Nếu đã cài `Quiet-Pad.apk` của bản 1.0 thì gỡ đi, giờ đã có sẵn trong launcher.
 
 ## Nút bấm
 
@@ -86,7 +89,6 @@ Cần JDK (11 trở lên), Android build-tools 36.0.0 và platform `android-35`.
 ```bash
 export ANDROID_HOME=/duong/dan/android-sdk JAVA_HOME=/duong/dan/jdk
 ./build.sh            # out/portal-home.apk
-./quiet-pad/build.sh  # quiet-pad/out/padquiet.apk
 ```
 
 ## Ghi công

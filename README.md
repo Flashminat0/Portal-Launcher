@@ -12,15 +12,17 @@ A light home screen for a PlayStation Portal that runs Android. It is made for t
 ## What it does
 
 - **One row of apps**, the last one opened comes first. Two tabs: Games and Media.
+- **Pin** an app and it stays in front.
 - **Library** with every app. You choose which ones the home screen shows.
 - **Welcome screen** with the time and date when the Portal wakes on the home screen.
 - **Quick controls**: volume, brightness, Bluetooth, Wi-Fi, button sounds, controller rumble.
 - **Backgrounds**: the colour of the app, five scenes, or a picture of your own.
 - **Your picture** in the corner: choose one of the cats or your own.
 - **Battery notices** at 20% and when fully charged, while you are on the home screen.
+- **Updates inside the app**: Quick controls > About > Check for updates. Android asks before it installs.
 - **English and Vietnamese**, following the language of the device.
 
-It is about 100 KB, asks for no account, has no ads and has no internet permission. Nothing moves in the background, so it uses almost no power while idle.
+It is about 100 KB, asks for no account and has no ads. It goes online only when you press **Check for updates**, never by itself. Nothing moves in the background, so it uses almost no power while idle.
 
 ## Demo
 
@@ -56,9 +58,10 @@ To go back, choose the old home app in the same place, or uninstall Portal Launc
 
 ### Optional
 
+- **Turn screen off:** press the power sign beside your picture and allow it once. Android calls this a "device admin app"; the only right asked for is locking the screen. Turn it off again in Android's device admin settings before you uninstall the launcher.
 - **Brightness:** open Quick controls, press Brightness and allow it once.
 - **No lock screen after sleeping in another app:** Android shows its own lock screen there. To turn it off, set **Settings > Security > Screen lock** to **None**. The Portal then opens at once when the power button is pressed, also by accident.
-- **A Remote Play app opens by itself at every wake:** the Portal's controller reconnects over USB at each wake, and some apps open on that signal. Install `Quiet-Pad.apk` from the same release. If Android asks which app to use for the USB device, choose **Do not open an app** and **Always**.
+- **A Remote Play app opens by itself at every wake:** the Portal's controller reconnects over USB at each wake, and some apps open on that signal. Portal Launcher takes that signal instead. The first time, Android asks which app to use for the USB device: choose **Portal Launcher** (Do not open an app) and **Always**. If you installed `Quiet-Pad.apk` from 1.0, uninstall it, it is now built in.
 
 ## Buttons
 
@@ -86,7 +89,6 @@ You need a JDK (11 or later), Android build-tools 36.0.0 and platform `android-3
 ```bash
 export ANDROID_HOME=/path/to/android-sdk JAVA_HOME=/path/to/jdk
 ./build.sh            # out/portal-home.apk
-./quiet-pad/build.sh  # quiet-pad/out/padquiet.apk
 ```
 
 ## Credits

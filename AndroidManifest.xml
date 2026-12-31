@@ -1,8 +1,10 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.kyozx.portalhome" android:versionCode="4" android:versionName="1.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.kyozx.portalhome" android:versionCode="5" android:versionName="1.1">
   <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
   <uses-permission android:name="android.permission.WRITE_SETTINGS"/> <!-- brightness, only once the player allows it -->
   <uses-permission android:name="android.permission.EXPAND_STATUS_BAR"/> <!-- to the tile of the controller's light -->
+  <uses-permission android:name="android.permission.INTERNET"/> <!-- only when "Check for updates" is pressed -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
   <queries>
     <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
   </queries>
@@ -21,5 +23,14 @@
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity>
+    <activity android:name=".Quiet" android:label="@string/quiet" android:exported="true" android:theme="@android:style/Theme.NoDisplay"
+        android:excludeFromRecents="true" android:noHistory="true" android:showWhenLocked="true" android:taskAffinity="">
+      <intent-filter><action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"/></intent-filter>
+      <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/pads"/>
+    </activity>
+    <receiver android:name=".Sleep" android:label="@string/app" android:exported="true" android:permission="android.permission.BIND_DEVICE_ADMIN">
+      <meta-data android:name="android.app.device_admin" android:resource="@xml/admin"/>
+      <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED"/></intent-filter>
+    </receiver>
   </application>
 </manifest>

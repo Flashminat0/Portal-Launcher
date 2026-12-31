@@ -18,7 +18,7 @@ import java.util.*;
 /** The Portal's home screen, laid out as the console's: two tabs with a row of the chosen apps, last opened first, a library
  *  with every app, and a welcome screen when the Portal wakes on it. Nothing moves by itself, so it draws nothing while idle. */
 public class Home extends Activity {
-  static final class App { ComponentName cn; UserHandle user; String name; Bitmap tile, back; long used; int place; }
+  static final class App { ComponentName cn; UserHandle user; String name; Bitmap tile, back; long used, pin; int place; }
   static final int HIDDEN = -1, GAMES = 0, MEDIA = 1;
 
   /** Vietnamese on a Portal set to Vietnamese, English on any other. */
@@ -27,7 +27,7 @@ public class Home extends Activity {
 
   private final List<App> apps = new ArrayList<>();
   private final Handler ui = new Handler(Looper.getMainLooper());
-  private SharedPreferences used, places;
+  private SharedPreferences used, places, pins;
   private LauncherApps launcher;
   private Shelf shelf;
   private Feel feel;
@@ -68,6 +68,7 @@ public class Home extends Activity {
     super.onCreate(b);
     used = getSharedPreferences("used", MODE_PRIVATE);
     places = getSharedPreferences("places", MODE_PRIVATE);
+    pins = getSharedPreferences("pins", MODE_PRIVATE);
     launcher = getSystemService(LauncherApps.class);
     feel = new Feel(this);
     quick = new Quick(this, feel);
@@ -122,7 +123,13 @@ public class Home extends Activity {
   }
 
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (!shelf.locked()) shelf.homeKey(front); else if (front) unlock(); }
-  @Override protected void onResume() { super.onResume(); ui.postDelayed(shown, 400); shelf.invalidate(); }
+  @Override protected void onResume() {
+    super.onResume(); ui.postDelayed(shown, 400); shelf.invalidate();
+    // The welcome screen stands in for a swipe lock, so Android's own goes at once: anything Android asks at a wake (which app takes the
+    // controller's USB signal) was closed behind it before it could be read. A PIN is still asked for when the player presses a button.
+    KeyguardManager k = getSystemService(KeyguardManager.class);
+    if (shelf.locked() && k.isKeyguardLocked() && !k.isKeyguardSecure() && getSystemService(PowerManager.class).isInteractive()) k.requestDismissKeyguard(this, null);
+  }
   @Override protected void onPause() { ui.removeCallbacks(shown); ui.postDelayed(gone, 400); super.onPause(); }
   private final Runnable shown = () -> { front = true; }, gone = () -> { if (!hasWindowFocus()) front = false; };
   /** The player's picture: the one chosen here, else the one the app came with. */
@@ -131,6 +138,11 @@ public class Home extends Activity {
     return b != null ? b : BitmapFactory.decodeResource(getResources(), R.drawable.avatar);
   }
   private static final int FACE = 1, WALL = 2;
+  private final Updater updater = new Updater(this);
+  void redraw() { shelf.changed(); }
+  String version() {
+    try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { return "0"; }
+  }
   static final String PAGE = "https://github.com/kyozxx/Portal-Launcher";
   private void keepAvatar(Bitmap b) throws java.io.IOException {
     try (java.io.FileOutputStream o = new java.io.FileOutputStream(new java.io.File(getFilesDir(), "avatar.png"))) { b.compress(Bitmap.CompressFormat.PNG, 100, o); }
@@ -202,9 +214,9 @@ public class Home extends Activity {
   }
 
   private void sort() {
-    for (App a : apps) a.used = used.getLong(a.cn.flattenToString(), 0);
+    for (App a : apps) { a.used = used.getLong(a.cn.flattenToString(), 0); a.pin = pins.getLong(a.cn.flattenToString(), Long.MAX_VALUE); }
     Collator byName = Collator.getInstance();
-    apps.sort((a, b) -> a.used != b.used ? Long.compare(b.used, a.used) : byName.compare(a.name, b.name));
+    apps.sort((a, b) -> a.pin != b.pin ? Long.compare(a.pin, b.pin) : a.used != b.used ? Long.compare(b.used, a.used) : byName.compare(a.name, b.name));
     shelf.refresh();
   }
 
@@ -217,7 +229,15 @@ public class Home extends Activity {
     return media ? MEDIA : GAMES;
   }
 
+  /** A pinned app stays in front of the others, in the order they were pinned; one that was only in the library comes out. */
+  private void pin(App a) {
+    boolean on = a.pin == Long.MAX_VALUE;
+    if (on) pins.edit().putLong(a.cn.flattenToString(), System.currentTimeMillis()).apply(); else pins.edit().remove(a.cn.flattenToString()).apply();
+    if (on && a.place == HIDDEN) place(a, GAMES);
+    sort();
+  }
   private void place(App a, int where) {
+    if (where == HIDDEN && a.pin != Long.MAX_VALUE) pin(a);
     a.place = where;
     places.edit().putInt(a.cn.flattenToString(), where).apply();
     shelf.refresh();
@@ -309,7 +329,7 @@ public class Home extends Activity {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Path path = new Path();
     private final RectF r = new RectF(), openBox = new RectF(), moreBox = new RectF();
-    private final RectF[] bar = {new RectF(78, 24, 240, 100), new RectF(282, 24, 562, 100), new RectF(1120, 24, 1196, 100), new RectF(1224, 24, 1300, 100), new RectF(1312, 24, 1388, 100)};
+    private final RectF[] bar = {new RectF(78, 24, 240, 100), new RectF(282, 24, 562, 100), new RectF(1032, 24, 1108, 100), new RectF(1136, 24, 1212, 100), new RectF(1224, 24, 1300, 100), new RectF(1312, 24, 1388, 100)};
     private final Typeface light = Typeface.create("sans-serif-light", Typeface.NORMAL), medium = Typeface.create("sans-serif-medium", Typeface.NORMAL), thin = Typeface.create("sans-serif-thin", Typeface.NORMAL);
     private final Bitmap waves = waves(), dust = dust(), blue = backdrop(0xFF2A3FB0), gold = backdrop(0xFF4A3D3A);
     private final Bitmap logo = BitmapFactory.decodeResource(getResources(), R.drawable.mark);
@@ -328,6 +348,7 @@ public class Home extends Activity {
     private Bitmap[] faces; // the pictures to choose from, in memory only while they are shown
     private int faceSel, choosing;
     private boolean about;
+    private int aboutSel; // the update button, the page
     private static final int FACES = 9; // cats in faces.jpg, 160 wide each, side by side
     private int panelSel;
 
@@ -399,8 +420,8 @@ public class Home extends Activity {
       App a = menu != null ? menu : current();
       Bitmap want = screen == LOCK ? gold : walls.now != null ? walls.now : screen == LIBRARY || a == null ? blue : a.back;
       if (want != back) { before = back; back = want; fade = 0; }
-      setContentDescription(about ? "Portal Launcher, " + PAGE : faces != null ? faceName(faceSel) : panel ? quick.name(panelSel) + " " + quick.value(panelSel, online()) : menu != null ? items()[menuSel] : screen == LOCK ? say("Nhấn nút bất kỳ để bắt đầu", "Press any button to start")
-          : zone == BAR && screen == HOME ? new String[] {say("Trò chơi", "Games"), say("Đa phương tiện", "Media"), say("Điều khiển nhanh", "Quick controls"), say("Cài đặt", "Settings"), say("Đổi ảnh đại diện", "Change the picture")}[barSel] : a == null ? say("Thư viện", "Library") : a.name);
+      setContentDescription(about ? aboutSel == 0 ? updater.label : PAGE : faces != null ? faceName(faceSel) : panel ? quick.name(panelSel) + " " + quick.value(panelSel, online()) : menu != null ? items()[menuSel] : screen == LOCK ? say("Nhấn nút bất kỳ để bắt đầu", "Press any button to start")
+          : zone == BAR && screen == HOME ? new String[] {say("Trò chơi", "Games"), say("Đa phương tiện", "Media"), say("Điều khiển nhanh", "Quick controls"), say("Cài đặt", "Settings"), say("Đổi ảnh đại diện", "Change the picture"), say("Tắt màn hình", "Turn screen off")}[barSel] : a == null ? say("Thư viện", "Library") : a.name);
       invalidate();
     }
     private App current() {
@@ -415,7 +436,7 @@ public class Home extends Activity {
 
     // The menu of an app: open, the two places on the home screen (or away from it), Android's page for it.
     private String[] items() {
-      return new String[] {say("Mở", "Open"), (menu.place == GAMES ? "✓  " : "") + say("Hiện ở Trò chơi", "Show in Games"),
+      return new String[] {say("Mở", "Open"), menu.pin == Long.MAX_VALUE ? say("Ghim lên đầu", "Pin to the front") : say("Bỏ ghim", "Unpin"), (menu.place == GAMES ? "✓  " : "") + say("Hiện ở Trò chơi", "Show in Games"),
           (menu.place == MEDIA ? "✓  " : "") + say("Hiện ở Đa phương tiện", "Show in Media"),
           (menu.place == HIDDEN ? "✓  " : "") + say("Chỉ để trong Thư viện", "Only in the Library"), say("Thông tin, gỡ app", "Info, uninstall")};
     }
@@ -424,16 +445,17 @@ public class Home extends Activity {
       App a = menu;
       menu = null;
       if (i == 0) open(a);
-      else if (i == 4) details(a);
-      else place(a, i == 1 ? GAMES : i == 2 ? MEDIA : HIDDEN);
+      else if (i == 1) pin(a);
+      else if (i == 5) details(a);
+      else place(a, i == 2 ? GAMES : i == 3 ? MEDIA : HIDDEN);
       changed();
     }
-    private void menuBox(int i) { float t = tall / 2 - 5 * 44 + 40 + i * 88; r.set(650, t, 1270, t + 80); }
+    private void menuBox(int i) { float t = tall / 2 - 6 * 44 + 40 + i * 88; r.set(650, t, 1270, t + 80); }
 
     private void press() {
       if (screen == LOCK) { unlock(); return; }
       if (menu != null) { choose(menuSel); return; }
-      if (about) { feel.play(Feel.PRESS); openPage(); return; }
+      if (about) { aboutPress(aboutSel); return; }
       if (faces != null) { feel.play(Feel.PRESS); face(faceSel); return; }
       if (panel) { row(panelSel); return; }
       App a = current();
@@ -442,7 +464,7 @@ public class Home extends Activity {
         if (barSel < 2) { tab(barSel); return; }
         if (barSel == 2) { panel(true); return; }
         feel.play(Feel.PRESS);
-        if (barSel == 4) chooser(FACE); else settings(Settings.ACTION_SETTINGS);
+        if (barSel == 5) Sleep.now(Home.this); else if (barSel == 4) chooser(FACE); else settings(Settings.ACTION_SETTINGS);
       } else if (a == null) { feel.play(Feel.OPEN); screen = LIBRARY; libSel = 0; scroll = 0; changed(); }
       else if (zone == HUB && hubSel == 1) menu(a);
       else { feel.play(Feel.PRESS); open(a); }
@@ -509,20 +531,24 @@ public class Home extends Activity {
 
     private void drawAbout(Canvas c) {
       p.setColor(0x99000000); c.drawRect(0, 0, 1920, tall, p);
-      r.set(460, tall / 2 - 320, 1460, tall / 2 + 320); p.setColor(0xF21F2230); c.drawRoundRect(r, 32, 32, p);
-      float y = tall / 2 - 230;
-      String version = "";
-      try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { }
+      r.set(460, tall / 2 - 360, 1460, tall / 2 + 360); p.setColor(0xF21F2230); c.drawRoundRect(r, 32, 32, p);
+      float y = tall / 2 - 270;
       text(c, "Portal Launcher", 530, y, 52, light, 0xFFFFFFFF, Paint.Align.LEFT);
-      text(c, say("Phiên bản ", "Version ") + version, 1390, y, 27, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.RIGHT);
+      text(c, say("Phiên bản ", "Version ") + version(), 1390, y, 27, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.RIGHT);
       String[] l = vi() ? new String[] {"Màn hình chính nhẹ cho Portal chạy Android, miễn phí, mã nguồn mở.", "Người làm: Kyozx", "Dành cho máy đã cài Q-HEN của Andy Nguyen (TheOfficialFloW).",
-              "Không quảng cáo, không thu thập dữ liệu, không vào mạng.", "Dự án cá nhân, không liên quan tới Sony."}
+              "Không quảng cáo, không thu thập dữ liệu, chỉ vào mạng khi bạn kiểm tra cập nhật.", "Dự án cá nhân, không liên quan tới Sony."}
           : new String[] {"A light home screen for a Portal that runs Android. Free and open source.", "Made by Kyozx", "For devices with Q-HEN by Andy Nguyen (TheOfficialFloW).",
-              "No ads, nothing collected, never goes online.", "A personal project, not affiliated with Sony."};
+              "No ads, nothing collected, online only when you check for updates.", "A personal project, not affiliated with Sony."};
       for (int i = 0; i < l.length; i++) text(c, l[i], 530, y + 76 + i * 54, 28, Typeface.DEFAULT, i == 1 ? 0xFFFFFFFF : 0xCCFFFFFF, Paint.Align.LEFT);
-      r.set(530, tall / 2 + 170, 1390, tall / 2 + 250); p.setColor(0x24FFFFFF); c.drawRoundRect(r, 18, 18, p); ring(c, 18);
-      text(c, PAGE.substring(8), 960, tall / 2 + 220, 29, medium, 0xFFFFFFFF, Paint.Align.CENTER);
+      for (int i = 0; i < 2; i++) {
+        aboutBox(i); p.setColor(0x24FFFFFF); c.drawRoundRect(r, 18, 18, p);
+        if (i == aboutSel) ring(c, 18);
+        aboutBox(i);
+        text(c, i == 0 ? updater.label : PAGE.substring(8), 960, r.centerY() + 10, 29, medium, 0xFFFFFFFF, Paint.Align.CENTER);
+      }
     }
+    private void aboutBox(int i) { float t = tall / 2 + 110 + i * 104; r.set(530, t, 1390, t + 80); }
+    private void aboutPress(int i) { feel.play(Feel.PRESS); aboutSel = i; if (i == 0) updater.press(); else openPage(); changed(); }
     private void openPage() {
       try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PAGE)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
       catch (ActivityNotFoundException e) { Toast.makeText(Home.this, PAGE, Toast.LENGTH_LONG).show(); }
@@ -535,7 +561,7 @@ public class Home extends Activity {
     private void row(int i) {
       feel.play(Feel.PRESS);
       if (i == Quick.WALL) chooser(WALL);
-      else if (i == Quick.ABOUT) { panel = false; about = true; changed(); }
+      else if (i == Quick.ABOUT) { panel = false; about = true; aboutSel = 0; updater.reset(); changed(); }
       else { quick.press(i); changed(); }
     }
     /** A finger on a slider's row sets it. */
@@ -608,7 +634,7 @@ public class Home extends Activity {
 
     private void tap(float x, float y) {
       if (screen == LOCK) { unlock(); return; }
-      if (about) { if (y > tall / 2 + 170 && y < tall / 2 + 250 && x > 530 && x < 1390) { feel.play(Feel.PRESS); openPage(); } else back(); return; }
+      if (about) { for (int i = 0; i < 2; i++) { aboutBox(i); if (r.contains(x, y)) { aboutPress(i); return; } } back(); return; }
       if (faces != null) {
         for (int i = 0; i <= faces.length; i++) { faceBox(i); if (r.contains(x, y)) { feel.play(Feel.PRESS); face(i); return; } }
         chooserBox();
@@ -622,14 +648,14 @@ public class Home extends Activity {
         return;
       }
       if (menu != null) {
-        for (int i = 0; i < 5; i++) { menuBox(i); if (r.contains(x, y)) { choose(i); return; } }
+        for (int i = 0; i < 6; i++) { menuBox(i); if (r.contains(x, y)) { choose(i); return; } }
         back();
         return;
       }
       if (screen == LIBRARY && y < 170) { back(); return; }
       int i = at(x, y);
       if (screen == LIBRARY) { if (i >= 0) { libSel = i; press(); } return; }
-      for (int b = 0; b < 5; b++) if (bar[b].contains(x, y)) { zone = b < 2 ? ROW : BAR; barSel = b; if (b < 2) tab(b); else press(); return; }
+      for (int b = 0; b < 6; b++) if (bar[b].contains(x, y)) { zone = b < 2 ? ROW : BAR; barSel = b; if (b < 2) tab(b); else press(); return; }
       if (i >= 0) { sel = i; zone = ROW; changed(); press(); }
       else if (current() != null && openBox.contains(x, y)) { feel.play(Feel.PRESS); open(current()); }
       else if (current() != null && moreBox.contains(x, y)) menu(current());
@@ -691,10 +717,10 @@ public class Home extends Activity {
         invalidate();
         return;
       }
-      if (about) return;
+      if (about) { int n = dy != 0 ? Math.max(0, Math.min(1, aboutSel + dy)) : aboutSel; if (n != aboutSel) { aboutSel = n; feel.play(Feel.MOVE); changed(); } return; }
       if (faces != null) { int to = faceSel + dx + dy * 4, last = faces.length; if (dy > 0 && to > last && faceSel / 4 < last / 4) to = last; if (to >= 0 && to <= last) faceSel = to; }
       else if (panel) panelSel = (int) clamp(panelSel + dy, Quick.ROWS);
-      else if (menu != null) menuSel = (int) clamp(menuSel + dy, 5);
+      else if (menu != null) menuSel = (int) clamp(menuSel + dy, 6);
       else if (screen == LIBRARY) {
         int to = libSel + dx + dy * COLS;
         if (dy > 0 && to >= all.size() && libSel / COLS < (all.size() - 1) / COLS) to = all.size() - 1;
@@ -704,7 +730,7 @@ public class Home extends Activity {
         if (to == HUB && current() == null) to = ROW;
         zone = Math.max(BAR, Math.min(HUB, to));
         if (zone == HUB) hubSel = 0;
-      } else if (zone == BAR) barSel = (int) clamp(barSel + dx, 5);
+      } else if (zone == BAR) barSel = (int) clamp(barSel + dx, 6);
       else if (zone == HUB) hubSel = (int) clamp(hubSel + dx, 2);
       else sel = (int) clamp(sel + dx, row.size() + 1);
       boolean moved = was != Objects.hash(menuSel, faceSel, panelSel, libSel, zone, barSel, hubSel, sel);
@@ -850,7 +876,14 @@ public class Home extends Activity {
       float d = i - pos, s = size(d), l = left(d), round = 25;
       if (l > 1920 || l + s < 0) return;
       r.set(l, TOP, l + s, TOP + s);
-      if (i < row.size()) picture(c, row.get(i).tile, round);
+      if (i < row.size()) {
+        picture(c, row.get(i).tile, round);
+        if (row.get(i).pin != Long.MAX_VALUE) { // a pin in the corner
+          float x = l + s - 22, y = TOP + 20;
+          p.setColor(0xB3101425); c.drawCircle(x, y + 3, 15, p);
+          p.setColor(0xFFFFFFFF); c.drawCircle(x, y - 1, 6, p); c.drawRect(x - 1.5f, y, x + 1.5f, y + 13, p);
+        }
+      }
       else { // the library: six squares
         p.setColor(0xB3101425); c.drawRoundRect(r, round, round, p);
         p.setColor(0xFFFFFFFF);
@@ -895,8 +928,12 @@ public class Home extends Activity {
         c.drawLine(x + 11 * a, y + 11 * b, x + 18 * a, y + 18 * b, p);
       }
       p.setStyle(Paint.Style.FILL);
-      r.set(1326, 38, 1374, 86); picture(c, avatar, 24);
-      p.setColor(0xFF43C463); c.drawCircle(1366, 80, 7, p);
+      r.set(1238, 38, 1286, 86); picture(c, avatar, 24);
+      p.setColor(0xFF43C463); c.drawCircle(1278, 80, 7, p);
+      // Screen off: the power sign.
+      p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(0xFFFFFFFF);
+      x = bar[5].centerX(); r.set(x - 16, 48, x + 16, 80); c.drawArc(r, -55, 290, false, p); c.drawLine(x, 44, x, 62, p);
+      p.setStyle(Paint.Style.FILL);
       if (battery >= 0) battery(c, end);
       text(c, clock(), 1838, 74, 37, light, 0xFFFFFFFF, Paint.Align.RIGHT);
     }
@@ -934,7 +971,7 @@ public class Home extends Activity {
 
     private void drawMenu(Canvas c) {
       p.setColor(0x99000000); c.drawRect(0, 0, 1920, tall, p);
-      float half = 5 * 44;
+      float half = 6 * 44;
       r.set(620, tall / 2 - half - 70, 1300, tall / 2 + half + 62); p.setColor(0xF21F2230); c.drawRoundRect(r, 28, 28, p);
       short_(c, menu.name, 680, tall / 2 - half + 4, 36, 0xFFFFFFFF, 560, Paint.Align.LEFT);
       String[] t = items();
