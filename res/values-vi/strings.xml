@@ -1,1 +1,2 @@
-<resources><string name="app">Portal Launcher</string><string name="quiet">Không tự mở app</string></resources>
+<resources><string name="app">Portal Launcher</string><string name="quiet">Không tự mở app</string>  <string name="keys">Bàn phím Portal</string>
+</resources>

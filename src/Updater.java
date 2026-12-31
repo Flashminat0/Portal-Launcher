@@ -7,7 +7,8 @@ import java.io.*;
 import java.net.*;
 import org.json.*;
 
-/** The launcher's own update, from its GitHub releases. It goes online only when the player presses the button, never by itself.
+/** The launcher's own update, from its GitHub releases. It goes online when the player presses the button, and once a day
+ *  while the home screen is open, which the player can turn off; that only asks, nothing is downloaded by itself.
  *  Android asks before it installs and refuses a package that is not signed with the same key. */
 final class Updater {
   private static final String LATEST = "https://api.github.com/repos/kyozxx/Portal-Launcher/releases/latest", DONE = "com.kyozx.portalhome.INSTALLED";
@@ -18,7 +19,25 @@ final class Updater {
   Updater(Home h) { home = h; }
 
   private static String start() { return Home.say("Kiểm tra cập nhật", "Check for updates"); }
-  void reset() { if (!busy && url == null) label = start(); }
+  void reset() {
+    if (busy) return;
+    if (url == null && waiting() != null) { url = kept().getString("url", null); found = waiting(); }
+    label = url == null ? start() : Home.say("Cập nhật lên bản ", "Update to ") + found;
+  }
+
+  private static final long DAY = 24 * 3600_000L;
+  private SharedPreferences kept() { return home.getSharedPreferences("updates", 0); }
+  boolean daily() { return kept().getBoolean("daily", true); }
+  void daily(boolean on) { kept().edit().putBoolean("daily", on).apply(); }
+  /** The newer version last heard of, or null. */
+  String waiting() { String s = kept().getString("newest", null); return s != null && newer(s, home.version()) ? s : null; }
+  /** At most one question a day, and no word of it when it fails. */
+  void look() {
+    long now = System.currentTimeMillis(), last = kept().getLong("asked", 0);
+    if (!daily() || busy || last <= now && now - last < DAY) return;
+    kept().edit().putLong("asked", now).apply();
+    new Thread(() -> { try { ask(); home.runOnUiThread(home::redraw); } catch (Exception e) { android.util.Log.i("Updater", "daily: " + e); } }).start();
+  }
 
   void press() {
     if (busy) return;
@@ -43,7 +62,8 @@ final class Updater {
     return c;
   }
 
-  private void check() throws Exception {
+  /** The newest release: its version and its package, kept if it is newer than this one. */
+  private String[] ask() throws Exception {
     String tag, apk = null;
     try (InputStream in = open(LATEST).getInputStream()) {
       ByteArrayOutputStream o = new ByteArrayOutputStream(); copy(in, o, 0);
@@ -52,9 +72,15 @@ final class Updater {
       JSONArray a = j.getJSONArray("assets");
       for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("name").equals("Portal-Launcher.apk")) apk = a.getJSONObject(i).getString("browser_download_url");
     }
-    if (apk == null || !newer(tag, home.version())) { say(false, Home.say("Bạn đang dùng bản mới nhất", "You have the latest version")); return; }
-    url = apk; found = tag;
-    say(false, Home.say("Cập nhật lên bản ", "Update to ") + tag);
+    if (apk == null || !newer(tag, home.version())) return null;
+    kept().edit().putString("newest", tag).putString("url", apk).apply();
+    return new String[] {tag, apk};
+  }
+  private void check() throws Exception {
+    String[] n = ask();
+    if (n == null) { say(false, Home.say("Bạn đang dùng bản mới nhất", "You have the latest version")); return; }
+    url = n[1]; found = n[0];
+    say(false, Home.say("Cập nhật lên bản ", "Update to ") + found);
   }
 
   static boolean newer(String a, String b) {

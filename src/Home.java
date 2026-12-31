@@ -105,6 +105,16 @@ public class Home extends Activity {
     super.onStop();
   }
 
+  /** Once, for whoever has not found the keyboard yet. */
+  private final Runnable tell = this::tellKeys;
+  private void tellKeys() {
+    if (shelf.screen != shelf.LOCK && online()) updater.look();
+    SharedPreferences k = getSharedPreferences("keys", MODE_PRIVATE);
+    if (shelf.screen != shelf.HOME || k.getBoolean("told", false) || !quick.has(Quick.KEYS)) return;
+    if (shelf.noteTitle != null) { shelf.postDelayed(tell, 7000); return; } // one notice at a time
+    k.edit().putBoolean("told", true).apply();
+    if (!quick.keysOn()) shelf.notice(say("Gõ chữ bằng tay cầm", "Type with the controller"), say("Bấm △, chọn Bàn phím tay cầm", "Press △, then Controller keyboard"), true);
+  }
   /** Asks Android to open its lock screen; one with a PIN asks for it first and the welcome screen stays until then. */
   private void unlock() {
     KeyguardManager k = getSystemService(KeyguardManager.class);
@@ -113,7 +123,9 @@ public class Home extends Activity {
       @Override public void onDismissSucceeded() { unlocked(); }
     });
   }
-  private void unlocked() { feel.play(Feel.PRESS); setShowWhenLocked(false); shelf.home(); checkBattery(); }
+  private void unlocked() {
+    feel.play(Feel.PRESS); setShowWhenLocked(false); shelf.home(); checkBattery(); shelf.postDelayed(tell, 1500);
+  }
 
   @Override public void onWindowFocusChanged(boolean focus) {
     super.onWindowFocusChanged(focus);
@@ -126,7 +138,7 @@ public class Home extends Activity {
 
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (!shelf.locked()) shelf.homeKey(front); else if (front) unlock(); }
   @Override protected void onResume() {
-    super.onResume(); ui.postDelayed(shown, 400); shelf.look(); shelf.invalidate();
+    super.onResume(); ui.postDelayed(shown, 400); shelf.look(); shelf.invalidate(); shelf.removeCallbacks(tell); shelf.postDelayed(tell, 1500);
     // The welcome screen stands in for a swipe lock, so Android's own goes at once: anything Android asks at a wake (which app takes the
     // controller's USB signal) was closed behind it before it could be read. A PIN is still asked for when the player presses a button.
     KeyguardManager k = getSystemService(KeyguardManager.class);
@@ -142,8 +154,10 @@ public class Home extends Activity {
   private static final int FACE = 1, WALL = 2;
   private final Updater updater = new Updater(this);
   void redraw() { shelf.changed(); }
+  private String version; // asked once: the red dot needs it at every frame
   String version() {
-    try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { return "0"; }
+    if (version == null) try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { version = "0"; }
+    return version;
   }
   static final String PAGE = "https://github.com/kyozxx/Portal-Launcher";
   private void keepAvatar(Bitmap b) throws java.io.IOException {
@@ -422,7 +436,7 @@ public class Home extends Activity {
       App a = menu != null ? menu : current();
       Bitmap want = screen == LOCK ? gold : walls.now != null ? walls.now : screen == LIBRARY || a == null ? blue : a.back;
       if (want != back) { before = back; back = want; fade = 0; }
-      setContentDescription(about ? aboutSel == 0 ? updater.label : PAGE : faces != null ? faceName(faceSel) : panel ? quick.name(panelSel) + " " + quick.value(panelSel, online()) : menu != null ? items()[menuSel] : screen == LOCK ? say("Nhấn nút bất kỳ để bắt đầu", "Press any button to start")
+      setContentDescription(about ? aboutText(aboutSel) : faces != null ? faceName(faceSel) : panel ? quick.name(panelSel) + " " + quick.value(panelSel, online()) : menu != null ? items()[menuSel] : screen == LOCK ? say("Nhấn nút bất kỳ để bắt đầu", "Press any button to start")
           : zone == BAR && screen == HOME ? new String[] {say("Trò chơi", "Games"), say("Đa phương tiện", "Media"), say("Điều khiển nhanh", "Quick controls"), say("Cài đặt", "Settings"), say("Đổi ảnh đại diện", "Change the picture"), say("Tắt màn hình", "Turn screen off")}[barSel] : a == null ? say("Thư viện", "Library") : a.name);
       invalidate();
     }
@@ -533,24 +547,27 @@ public class Home extends Activity {
 
     private void drawAbout(Canvas c) {
       p.setColor(0x99000000); c.drawRect(0, 0, 1920, tall, p);
-      r.set(460, tall / 2 - 360, 1460, tall / 2 + 360); p.setColor(0xF21F2230); c.drawRoundRect(r, 32, 32, p);
-      float y = tall / 2 - 270;
+      r.set(460, tall / 2 - 370, 1460, tall / 2 + 370); p.setColor(0xF21F2230); c.drawRoundRect(r, 32, 32, p);
+      float y = tall / 2 - 280;
       text(c, "Portal Launcher", 530, y, 52, light, 0xFFFFFFFF, Paint.Align.LEFT);
       text(c, say("Phiên bản ", "Version ") + version(), 1390, y, 27, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.RIGHT);
       String[] l = vi() ? new String[] {"Màn hình chính nhẹ cho Portal chạy Android, miễn phí, mã nguồn mở.", "Người làm: Kyozx", "Dành cho máy đã cài Q-HEN của Andy Nguyen (TheOfficialFloW).",
-              "Không quảng cáo, không thu thập dữ liệu, chỉ vào mạng khi bạn kiểm tra cập nhật.", "Dự án cá nhân, không liên quan tới Sony."}
+              "Không quảng cáo, không lấy dữ liệu, chỉ lên mạng xem bản mới.", "Dự án cá nhân, không liên quan tới Sony."}
           : new String[] {"A light home screen for a Portal that runs Android. Free and open source.", "Made by Kyozx", "For devices with Q-HEN by Andy Nguyen (TheOfficialFloW).",
-              "No ads, nothing collected, online only when you check for updates.", "A personal project, not affiliated with Sony."};
-      for (int i = 0; i < l.length; i++) text(c, l[i], 530, y + 76 + i * 54, 28, Typeface.DEFAULT, i == 1 ? 0xFFFFFFFF : 0xCCFFFFFF, Paint.Align.LEFT);
-      for (int i = 0; i < 2; i++) {
+              "No ads, nothing collected, online only to check for updates.", "A personal project, not affiliated with Sony."};
+      p.setTypeface(Typeface.DEFAULT); p.setTextSize(28);
+      float wide = 860; for (String one : l) wide = Math.max(wide, p.measureText(one)); // all smaller together when one is too long for the box
+      for (int i = 0; i < l.length; i++) text(c, l[i], 530, y + 76 + i * 54, 28 * 860 / wide, Typeface.DEFAULT, i == 1 ? 0xFFFFFFFF : 0xCCFFFFFF, Paint.Align.LEFT);
+      for (int i = 0; i < 3; i++) {
         aboutBox(i); p.setColor(0x24FFFFFF); c.drawRoundRect(r, 18, 18, p);
         if (i == aboutSel) ring(c, 18);
         aboutBox(i);
-        text(c, i == 0 ? updater.label : PAGE.substring(8), 960, r.centerY() + 10, 29, medium, 0xFFFFFFFF, Paint.Align.CENTER);
+        text(c, aboutText(i), 960, r.centerY() + 10, 29, medium, 0xFFFFFFFF, Paint.Align.CENTER);
       }
     }
-    private void aboutBox(int i) { float t = tall / 2 + 110 + i * 104; r.set(530, t, 1390, t + 80); }
-    private void aboutPress(int i) { feel.play(Feel.PRESS); aboutSel = i; if (i == 0) updater.press(); else openPage(); changed(); }
+    private void aboutBox(int i) { float t = tall / 2 + 60 + i * 98; r.set(530, t, 1390, t + 80); }
+    private String aboutText(int i) { return i == 0 ? updater.label : i == 2 ? PAGE.substring(8) : say("Tự kiểm tra mỗi ngày: ", "Check once a day: ") + (updater.daily() ? say("Bật", "On") : say("Tắt", "Off")); }
+    private void aboutPress(int i) { feel.play(Feel.PRESS); aboutSel = i; if (i == 0) updater.press(); else if (i == 1) updater.daily(!updater.daily()); else openPage(); changed(); }
     private void openPage() {
       try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(PAGE)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
       catch (ActivityNotFoundException e) { Toast.makeText(Home.this, PAGE, Toast.LENGTH_LONG).show(); }
@@ -558,7 +575,7 @@ public class Home extends Activity {
 
     /** Home pressed: on the home screen already it opens the quick panel, as the console's button does. */
     void homeKey(boolean here) { if (here && screen == HOME && menu == null && faces == null && !about) panel(!panel); else { panel = false; home(); } }
-    private void panel(boolean open) { feel.play(open ? Feel.OPEN : Feel.BACK); panel = open; panelSel = 0; changed(); }
+    private void panel(boolean open) { feel.play(open ? Feel.OPEN : Feel.BACK); panel = open; panelSel = 0; if (open) noteTitle = null; changed(); }
     /** Only what this system can open is shown. */
     void look() {
       quick.look();
@@ -569,7 +586,21 @@ public class Home extends Activity {
       if (bar[barSel].isEmpty()) barSel = barSel == 5 ? 4 : 2;
       if (!quick.has(panelSel)) panelSel = 0;
     }
-    private void rowBox(int i) { if (!quick.has(i)) { r.setEmpty(); return; } float t = tall / 2 - 392 + (i - quick.hidden(i)) * 90; r.set(1190, t, 1830, t + 86); }
+    // Low rows, each with its sign, in four groups with a thin line between.
+    private static final float PANEL_L = 1304, PANEL_R = 1864, PANEL_T = 118, BAR_L = 1394, BAR_R = 1742;
+    private int group(int i) { return i <= Quick.LIGHT ? 0 : i <= Quick.WIFI ? 1 : i <= Quick.KEYS ? 2 : 3; }
+    /** The top of a row; of the one after the last it is where the rows end. */
+    private float rowTop(int row) {
+      float t = PANEL_T + 26; int last = 0;
+      for (int i = 0; i < Quick.ROWS; i++) {
+        if (!quick.has(i)) { if (i == row) return t; continue; }
+        if (group(i) != last) { t += 25; last = group(i); }
+        if (i == row) return t;
+        t += 64;
+      }
+      return t;
+    }
+    private void rowBox(int i) { if (!quick.has(i)) { r.setEmpty(); return; } float t = rowTop(i); r.set(PANEL_L + 14, t, PANEL_R - 14, t + 64); }
     private void row(int i) {
       feel.play(Feel.PRESS);
       if (i == Quick.WALL) chooser(WALL);
@@ -580,48 +611,44 @@ public class Home extends Activity {
     private boolean slide(float x, float y) {
       for (int i = 0; i < Quick.ROWS; i++) {
         rowBox(i);
-        if (quick.slider(i) && r.contains(x, y)) { panelSel = i; quick.set(i, (x - 1226) / (1794 - 1226)); invalidate(); return true; }
+        if (quick.slider(i) && r.contains(x, y)) { panelSel = i; quick.set(i, (x - BAR_L) / (BAR_R - BAR_L)); invalidate(); return true; }
       }
       return false;
     }
     private void drawPanel(Canvas c) {
       p.setColor(0x8C000000); c.drawRect(0, 0, 1920, tall, p);
-      r.set(1160, tall / 2 - 494, 1860, tall / 2 + 440 - 90 * quick.hidden(Quick.ROWS)); p.setColor(0xF21A1D2A); c.drawRoundRect(r, 32, 32, p);
-      text(c, say("Điều khiển nhanh", "Quick controls"), 1226, tall / 2 - 424, 38, light, 0xFFFFFFFF, Paint.Align.LEFT);
+      r.set(PANEL_L, PANEL_T, PANEL_R, rowTop(Quick.ROWS) + 26); p.setColor(0xF7181B26); c.drawRoundRect(r, 22, 22, p);
+      int last = 0;
       for (int i = 0; i < Quick.ROWS; i++) {
         if (!quick.has(i)) continue;
         rowBox(i);
-        float y = r.centerY();
-        boolean slider = quick.slider(i);
-        if (i == panelSel) { r.inset(4, 5); p.setColor(0x1FFFFFFF); c.drawRoundRect(r, 18, 18, p); ring(c, 18); }
-        text(c, quick.name(i), 1226, slider ? y - 8 : y + 11, 30, Typeface.DEFAULT, 0xFFFFFFFF, Paint.Align.LEFT);
-        if (quick.toggle(i)) {
-          boolean on = quick.on(i);
-          r.set(1722, y - 21, 1794, y + 21); p.setColor(on ? 0xFF3B82F6 : 0x40FFFFFF); c.drawRoundRect(r, 21, 21, p);
-          p.setColor(0xFFFFFFFF); c.drawCircle(on ? 1773 : 1743, y, 16, p);
-        } else {
-          p.setTypeface(Typeface.DEFAULT); p.setTextSize(30);
-          short_(c, quick.value(i, online()), 1794, slider ? y - 8 : y + 10, 27, 0xB3FFFFFF, 540 - p.measureText(quick.name(i)), Paint.Align.RIGHT);
-        }
-        if (i == Quick.LAMP) { // the colour it has now, beside the name
-          Integer now = Lamp.color();
-          p.setTypeface(Typeface.DEFAULT); p.setTextSize(30);
-          float x = 1226 + p.measureText(quick.name(i)) + 34;
-          if (now != null) { p.setColor(0xFF000000 | now); c.drawCircle(x, y, 13, p); }
-        }
-        if (slider) {
-          float at = 1226 + (1794 - 1226) * quick.level(i);
-          r.set(1226, y + 17, 1794, y + 25); p.setColor(0x40FFFFFF); c.drawRoundRect(r, 4, 4, p);
-          r.set(1226, y + 17, at, y + 25); p.setColor(0xFFFFFFFF); c.drawRoundRect(r, 4, 4, p);
-          c.drawCircle(at, y + 21, 12, p);
-        }
+        float y = r.centerY(), right = PANEL_R - 34;
+        if (group(i) != last) { last = group(i); p.setColor(0x1FFFFFFF); c.drawRect(PANEL_L + 34, r.top - 13, right, r.top - 12, p); }
+        if (i == panelSel) { r.inset(3, 3); p.setColor(0x1AFFFFFF); c.drawRoundRect(r, 12, 12, p); r.inset(6, 6); ring(c, 8); }
+        Signs.draw(c, p, i, PANEL_L + 50, y, 33);
+        if (quick.slider(i)) {
+          float at = BAR_L + (BAR_R - BAR_L) * quick.level(i);
+          r.set(BAR_L, y - 4, BAR_R, y + 4); p.setColor(0x40FFFFFF); c.drawRoundRect(r, 4, 4, p);
+          r.set(BAR_L, y - 4, at, y + 4); p.setColor(0xFFFFFFFF); c.drawRoundRect(r, 4, 4, p);
+          c.drawCircle(at, y, 12, p);
+        } else text(c, quick.name(i), PANEL_L + 88, y + 10, 27, Typeface.DEFAULT, 0xFFFFFFFF, Paint.Align.LEFT);
+        boolean fresh = i == Quick.ABOUT && updater.waiting() != null;
+        if (fresh) { p.setColor(0xFFFF4D4D); c.drawCircle(PANEL_L + 67, y - 14, 7, p); }
+        p.setTypeface(Typeface.DEFAULT); p.setTextSize(27);
+        float room = right - PANEL_L - 88 - (quick.slider(i) ? 0 : p.measureText(quick.name(i))) - 20;
+        short_(c, fresh ? say("Có bản ", "New: ") + updater.waiting() : i == Quick.ABOUT ? say("Bản ", "Version ") + version() : quick.value(i, online()), right, y + 9, 24, fresh ? 0xFFFFFFFF : 0x99FFFFFF, room, Paint.Align.RIGHT);
+        Integer lamp = i == Quick.LAMP ? Lamp.color() : null; // the colour it has now
+        if (lamp != null) { p.setColor(0xFF000000 | lamp); c.drawCircle(right - 34, y, 11, p); }
       }
     }
 
     // A notice like the console's: slides in at the top right, stays a few seconds, slides out.
     private String noteTitle, noteText;
     private long noteAt;
-    void notice(String title, String text) {
+    private boolean noteKeys;
+    void notice(String title, String text) { notice(title, text, false); }
+    void notice(String title, String text, boolean keys) {
+      noteKeys = keys;
       noteTitle = title; noteText = text; noteAt = SystemClock.uptimeMillis();
       feel.play(Feel.OPEN);
       announceForAccessibility(title);
@@ -633,12 +660,13 @@ public class Home extends Activity {
       float in = ease(t / 0.4f) * (1 - ease((t - stay) / 0.4f)), x = 1920 - 640 * in;
       c.save(); c.translate(0, 52); // Android says 20% too, in a strip just above
       r.set(x, 124, x + 600, 244); p.setColor(0xF5262A38); c.drawRoundRect(r, 24, 24, p);
-      boolean low = !charging && battery <= 20;
-      p.setColor(low ? 0xFFFF6B5E : 0xFF5FE08A); c.drawCircle(x + 66, 184, 34, p);
+      boolean low = !noteKeys && !charging && battery <= 20;
+      p.setColor(noteKeys ? 0xFF3B82F6 : low ? 0xFFFF6B5E : 0xFF5FE08A); c.drawCircle(x + 66, 184, 34, p);
       p.setColor(0xFFFFFFFF); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3.5f);
       r.set(x + 47, 173, x + 81, 195); c.drawRoundRect(r, 5, 5, p);
-      p.setStyle(Paint.Style.FILL); c.drawRect(x + 83, 180, x + 87, 188, p);
-      c.drawRect(x + 51, 177, x + 51 + 26 * Math.max(0.15f, battery / 100f), 191, p);
+      p.setStyle(Paint.Style.FILL);
+      if (noteKeys) { for (int i = 0; i < 4; i++) c.drawRect(x + 52 + i * 7, 178, x + 55 + i * 7, 181, p); c.drawRect(x + 56, 187, x + 72, 190, p); }
+      else { c.drawRect(x + 83, 180, x + 87, 188, p); c.drawRect(x + 51, 177, x + 51 + 26 * Math.max(0.15f, battery / 100f), 191, p); }
       text(c, noteTitle, x + 122, 176, 32, medium, 0xFFFFFFFF, Paint.Align.LEFT);
       text(c, noteText, x + 122, 216, 26, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.LEFT);
       c.restore();
@@ -647,7 +675,7 @@ public class Home extends Activity {
 
     private void tap(float x, float y) {
       if (screen == LOCK) { unlock(); return; }
-      if (about) { for (int i = 0; i < 2; i++) { aboutBox(i); if (r.contains(x, y)) { aboutPress(i); return; } } back(); return; }
+      if (about) { for (int i = 0; i < 3; i++) { aboutBox(i); if (r.contains(x, y)) { aboutPress(i); return; } } back(); return; }
       if (faces != null) {
         for (int i = 0; i <= faces.length; i++) { faceBox(i); if (r.contains(x, y)) { feel.play(Feel.PRESS); face(i); return; } }
         chooserBox();
@@ -655,7 +683,8 @@ public class Home extends Activity {
         return;
       }
       if (panel) {
-        if (x < 1160) { panel(false); return; }
+        r.set(PANEL_L, PANEL_T, PANEL_R, rowTop(Quick.ROWS) + 26);
+        if (!r.contains(x, y)) { panel(false); return; }
         if (slide(x, y)) return;
         for (int i = 0; i < Quick.ROWS; i++) { rowBox(i); if (r.contains(x, y)) { panelSel = i; row(i); return; } }
         return;
@@ -722,15 +751,14 @@ public class Home extends Activity {
     }
     private void move(int dx, int dy, boolean held) {
       int was = Objects.hash(menuSel, faceSel, panelSel, libSel, zone, barSel, hubSel, sel);
-      if (panel && dx != 0) {
-        if (!quick.slider(panelSel)) return;
+      if (panel && dx != 0 && quick.slider(panelSel)) {
         float old = quick.level(panelSel);
         quick.step(panelSel, dx);
         feel.play(quick.level(panelSel) == old ? Feel.END : Feel.MOVE);
         invalidate();
         return;
       }
-      if (about) { int n = dy != 0 ? Math.max(0, Math.min(1, aboutSel + dy)) : aboutSel; if (n != aboutSel) { aboutSel = n; feel.play(Feel.MOVE); changed(); } return; }
+      if (about) { int n = dy != 0 ? Math.max(0, Math.min(2, aboutSel + dy)) : aboutSel; if (n != aboutSel) { aboutSel = n; feel.play(Feel.MOVE); changed(); } return; }
       if (faces != null) { int to = faceSel + dx + dy * 4, last = faces.length; if (dy > 0 && to > last && faceSel / 4 < last / 4) to = last; if (to >= 0 && to <= last) faceSel = to; }
       else if (panel) { do panelSel = (int) clamp(panelSel + dy, Quick.ROWS); while (!quick.has(panelSel)); } // the first and the last are always there
       else if (menu != null) menuSel = (int) clamp(menuSel + dy, 6);
@@ -923,6 +951,7 @@ public class Home extends Activity {
       x = bar[2].centerX();
       c.drawLine(x - 18, 53, x + 18, 53, p); c.drawLine(x - 18, 71, x + 18, 71, p);
       p.setStyle(Paint.Style.FILL); c.drawCircle(x + 7, 53, 7, p); c.drawCircle(x - 7, 71, 7, p);
+      if (updater.waiting() != null) { p.setColor(0xFFFF4D4D); c.drawCircle(x + 24, 44, 8, p); } // a newer launcher waits in there
       // Wi-Fi: three arcs over a dot, faint without a network.
       p.setStyle(Paint.Style.STROKE); p.setColor(online() ? 0xFFFFFFFF : 0x55FFFFFF);
       p.setTypeface(light); p.setTextSize(37);

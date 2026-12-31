@@ -8,7 +8,7 @@ import android.provider.Settings;
 
 /** What the quick panel reads and changes. Nothing is changed unless its row is moved or pressed. */
 final class Quick {
-  static final int VOLUME = 0, LIGHT = 1, BLUETOOTH = 2, WIFI = 3, SOUND = 4, TOUCH = 5, LAMP = 6, WALL = 7, ABOUT = 8, ROWS = 9;
+  static final int VOLUME = 0, LIGHT = 1, BLUETOOTH = 2, WIFI = 3, SOUND = 4, TOUCH = 5, LAMP = 6, KEYS = 7, WALL = 8, ABOUT = 9, ROWS = 10;
   private final Activity a;
   private final AudioManager audio;
   private final Feel feel;
@@ -19,11 +19,12 @@ final class Quick {
     switch (row) {
       case VOLUME: return Home.say("Âm lượng", "Volume");
       case LIGHT: return Home.say("Độ sáng", "Brightness");
-      case BLUETOOTH: return Home.say("Tai nghe Bluetooth", "Bluetooth headphones");
+      case BLUETOOTH: return Home.say("Bluetooth", "Bluetooth");
       case WIFI: return "Wi-Fi";
       case SOUND: return Home.say("Tiếng khi bấm", "Button sounds");
       case WALL: return Home.say("Ảnh nền", "Background");
-      case ABOUT: return Home.say("Thông tin", "About");
+      case ABOUT: return Home.say("Cập nhật, thông tin", "Updates & about");
+      case KEYS: return Home.say("Bàn phím tay cầm", "Controller keyboard");
       case LAMP: return Home.say("Đèn tay cầm", "Controller light");
       default: return Home.say("Rung tay cầm", "Controller rumble");
     }
@@ -37,8 +38,10 @@ final class Quick {
     if (slider(row)) return Math.round(level(row) * 100) + "%";
     if (row == LIGHT) return Home.say("Bấm để cấp quyền", "Press to allow");
     if (row == WIFI) return online ? Home.say("Đã nối", "Connected") : Home.say("Chưa nối", "Not connected");
-    if (row == LAMP) return Home.say("Đổi ở thanh công cụ", "Change in the tiles");
-    if (row == WALL || row == ABOUT) return "›";
+    if (row == LAMP) return "›";
+    if (row == KEYS) return keysChosen() ? Home.say("Đang dùng", "In use") : keysOn() ? Home.say("Bấm để chọn", "Press to choose") : Home.say("Bấm để bật", "Press to turn on");
+    if (row == WALL) return "›";
+    if (toggle(row)) return on(row) ? Home.say("Bật", "On") : Home.say("Tắt", "Off");
     if (row != BLUETOOTH) return "";
     for (AudioDeviceInfo d : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))
       if (d.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || d.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET) return d.getProductName().toString();
@@ -52,11 +55,19 @@ final class Quick {
     has[LIGHT] = light() || opens(a, brightness());
     has[BLUETOOTH] = opens(a, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
     has[WIFI] = opens(a, new Intent(Settings.ACTION_WIFI_SETTINGS));
+    has[KEYS] = keysOn() || opens(a, new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+    if (turning && keysOn()) { turning = false; if (!keysChosen()) a.getWindow().getDecorView().postDelayed(this::pick, 700); } // back from turning it on: the choice is all that is left
   }
   boolean has(int row) { return has[row]; }
   int hidden(int before) { int n = 0; for (int i = 0; i < before; i++) if (!has[i]) n++; return n; }
   /** The same question startActivity asks, so nothing that would open is left out. */
   static boolean opens(Context c, Intent i) { return c.getPackageManager().resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) != null; }
+  // Android lets only the player turn a keyboard on and choose it, in its own two screens.
+  private boolean turning;
+  private android.view.inputmethod.InputMethodManager ways() { return a.getSystemService(android.view.inputmethod.InputMethodManager.class); }
+  boolean keysOn() { for (android.view.inputmethod.InputMethodInfo i : ways().getEnabledInputMethodList()) if (i.getPackageName().equals(a.getPackageName())) return true; return false; }
+  private boolean keysChosen() { String s = Settings.Secure.getString(a.getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD); return s != null && s.startsWith(a.getPackageName() + "/"); }
+  private void pick() { ways().showInputMethodPicker(); }
   private Intent brightness() { return new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + a.getPackageName())); }
 
   private boolean light() { return Settings.System.canWrite(a); }
@@ -85,6 +96,11 @@ final class Quick {
     else if (row == TOUCH) feel.set(feel.sound, !feel.touch);
     else if (row == LAMP && !Lamp.openTiles(a))
       android.widget.Toast.makeText(a, Home.say("Vuốt từ mép trên xuống để thấy nút đèn", "Swipe down from the top for the light tile"), android.widget.Toast.LENGTH_LONG).show();
+    else if (row == KEYS && keysOn()) pick();
+    else if (row == KEYS) {
+      turning = true; go(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
+      android.widget.Toast.makeText(a, Home.say("Bật \"Bàn phím Portal\" rồi quay lại", "Turn on \"Portal Keyboard\", then go back"), android.widget.Toast.LENGTH_LONG).show();
+    }
     else if (row == WIFI) go(new Intent(Settings.ACTION_WIFI_SETTINGS));
     else if (row == BLUETOOTH) go(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
     else if (row == LIGHT && !light()) go(brightness());
