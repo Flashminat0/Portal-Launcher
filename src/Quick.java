@@ -45,6 +45,20 @@ final class Quick {
     return Home.say("Chưa nối", "Not connected");
   }
 
+  private final boolean[] has = new boolean[ROWS];
+  /** Looks again at which rows this system can serve: Sony's own firmware has no Settings app. */
+  void look() {
+    java.util.Arrays.fill(has, true);
+    has[LIGHT] = light() || opens(a, brightness());
+    has[BLUETOOTH] = opens(a, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+    has[WIFI] = opens(a, new Intent(Settings.ACTION_WIFI_SETTINGS));
+  }
+  boolean has(int row) { return has[row]; }
+  int hidden(int before) { int n = 0; for (int i = 0; i < before; i++) if (!has[i]) n++; return n; }
+  /** The same question startActivity asks, so nothing that would open is left out. */
+  static boolean opens(Context c, Intent i) { return c.getPackageManager().resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) != null; }
+  private Intent brightness() { return new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + a.getPackageName())); }
+
   private boolean light() { return Settings.System.canWrite(a); }
 
   /** 0..1. Brightness is squared, so each step looks alike to the eye. */
@@ -73,7 +87,7 @@ final class Quick {
       android.widget.Toast.makeText(a, Home.say("Vuốt từ mép trên xuống để thấy nút đèn", "Swipe down from the top for the light tile"), android.widget.Toast.LENGTH_LONG).show();
     else if (row == WIFI) go(new Intent(Settings.ACTION_WIFI_SETTINGS));
     else if (row == BLUETOOTH) go(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
-    else if (row == LIGHT && !light()) go(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + a.getPackageName())));
+    else if (row == LIGHT && !light()) go(brightness());
   }
-  private void go(Intent i) { try { a.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (ActivityNotFoundException e) { } }
+  private void go(Intent i) { try { a.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (ActivityNotFoundException e) { Home.missing(a); } }
 }

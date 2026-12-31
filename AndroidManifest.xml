@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.kyozx.portalhome" android:versionCode="5" android:versionName="1.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.kyozx.portalhome" android:versionCode="6" android:versionName="1.2">
   <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
   <uses-permission android:name="android.permission.WRITE_SETTINGS"/> <!-- brightness, only once the player allows it -->
@@ -7,6 +7,12 @@
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
   <queries>
     <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+    <!-- to know which of these screens this system has -->
+    <intent><action android:name="android.settings.SETTINGS"/></intent>
+    <intent><action android:name="android.settings.WIFI_SETTINGS"/></intent>
+    <intent><action android:name="android.settings.BLUETOOTH_SETTINGS"/></intent>
+    <intent><action android:name="android.settings.action.MANAGE_WRITE_SETTINGS"/><data android:scheme="package"/></intent>
+    <intent><action android:name="android.app.action.ADD_DEVICE_ADMIN"/></intent>
   </queries>
   <application android:label="@string/app" android:icon="@drawable/icon" android:allowBackup="false"
       android:theme="@android:style/Theme.Material.NoActionBar">

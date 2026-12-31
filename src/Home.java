@@ -23,6 +23,8 @@ public class Home extends Activity {
 
   /** Vietnamese on a Portal set to Vietnamese, English on any other. */
   static boolean vi() { return Locale.getDefault().getLanguage().equals("vi"); }
+  /** Sony's own firmware has no Settings app: say so rather than do nothing. */
+  static void missing(Context c) { Toast.makeText(c, say("Máy này không có mục cài đặt đó", "This system has no such settings screen"), Toast.LENGTH_SHORT).show(); }
   static String say(String vi, String en) { return vi() ? vi : en; }
 
   private final List<App> apps = new ArrayList<>();
@@ -124,7 +126,7 @@ public class Home extends Activity {
 
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (!shelf.locked()) shelf.homeKey(front); else if (front) unlock(); }
   @Override protected void onResume() {
-    super.onResume(); ui.postDelayed(shown, 400); shelf.invalidate();
+    super.onResume(); ui.postDelayed(shown, 400); shelf.look(); shelf.invalidate();
     // The welcome screen stands in for a swipe lock, so Android's own goes at once: anything Android asks at a wake (which app takes the
     // controller's USB signal) was closed behind it before it could be read. A PIN is still asked for when the player presses a button.
     KeyguardManager k = getSystemService(KeyguardManager.class);
@@ -311,7 +313,7 @@ public class Home extends Activity {
 
   private void settings(String action) {
     try { startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
-    catch (ActivityNotFoundException e) { Toast.makeText(this, say("Không mở được Cài đặt", "Could not open Settings"), Toast.LENGTH_SHORT).show(); }
+    catch (ActivityNotFoundException e) { missing(this); }
   }
 
   private boolean online() {
@@ -557,7 +559,17 @@ public class Home extends Activity {
     /** Home pressed: on the home screen already it opens the quick panel, as the console's button does. */
     void homeKey(boolean here) { if (here && screen == HOME && menu == null && faces == null && !about) panel(!panel); else { panel = false; home(); } }
     private void panel(boolean open) { feel.play(open ? Feel.OPEN : Feel.BACK); panel = open; panelSel = 0; changed(); }
-    private void rowBox(int i) { float t = tall / 2 - 392 + i * 90; r.set(1190, t, 1830, t + 86); }
+    /** Only what this system can open is shown. */
+    void look() {
+      quick.look();
+      boolean gear = Quick.opens(Home.this, new Intent(Settings.ACTION_SETTINGS));
+      bar[2].offsetTo(gear ? 1032 : 1136, 24);
+      if (gear) bar[3].set(1136, 24, 1212, 100); else bar[3].setEmpty();
+      if (Sleep.can(Home.this)) bar[5].set(1312, 24, 1388, 100); else bar[5].setEmpty();
+      if (bar[barSel].isEmpty()) barSel = barSel == 5 ? 4 : 2;
+      if (!quick.has(panelSel)) panelSel = 0;
+    }
+    private void rowBox(int i) { if (!quick.has(i)) { r.setEmpty(); return; } float t = tall / 2 - 392 + (i - quick.hidden(i)) * 90; r.set(1190, t, 1830, t + 86); }
     private void row(int i) {
       feel.play(Feel.PRESS);
       if (i == Quick.WALL) chooser(WALL);
@@ -574,9 +586,10 @@ public class Home extends Activity {
     }
     private void drawPanel(Canvas c) {
       p.setColor(0x8C000000); c.drawRect(0, 0, 1920, tall, p);
-      r.set(1160, tall / 2 - 494, 1860, tall / 2 + 440); p.setColor(0xF21A1D2A); c.drawRoundRect(r, 32, 32, p);
+      r.set(1160, tall / 2 - 494, 1860, tall / 2 + 440 - 90 * quick.hidden(Quick.ROWS)); p.setColor(0xF21A1D2A); c.drawRoundRect(r, 32, 32, p);
       text(c, say("Điều khiển nhanh", "Quick controls"), 1226, tall / 2 - 424, 38, light, 0xFFFFFFFF, Paint.Align.LEFT);
       for (int i = 0; i < Quick.ROWS; i++) {
+        if (!quick.has(i)) continue;
         rowBox(i);
         float y = r.centerY();
         boolean slider = quick.slider(i);
@@ -719,7 +732,7 @@ public class Home extends Activity {
       }
       if (about) { int n = dy != 0 ? Math.max(0, Math.min(1, aboutSel + dy)) : aboutSel; if (n != aboutSel) { aboutSel = n; feel.play(Feel.MOVE); changed(); } return; }
       if (faces != null) { int to = faceSel + dx + dy * 4, last = faces.length; if (dy > 0 && to > last && faceSel / 4 < last / 4) to = last; if (to >= 0 && to <= last) faceSel = to; }
-      else if (panel) panelSel = (int) clamp(panelSel + dy, Quick.ROWS);
+      else if (panel) { do panelSel = (int) clamp(panelSel + dy, Quick.ROWS); while (!quick.has(panelSel)); } // the first and the last are always there
       else if (menu != null) menuSel = (int) clamp(menuSel + dy, 6);
       else if (screen == LIBRARY) {
         int to = libSel + dx + dy * COLS;
@@ -730,7 +743,7 @@ public class Home extends Activity {
         if (to == HUB && current() == null) to = ROW;
         zone = Math.max(BAR, Math.min(HUB, to));
         if (zone == HUB) hubSel = 0;
-      } else if (zone == BAR) barSel = (int) clamp(barSel + dx, 6);
+      } else if (zone == BAR) { int b = barSel + dx; while (b >= 0 && b < 6 && bar[b].isEmpty()) b += dx; if (b >= 0 && b < 6) barSel = b; }
       else if (zone == HUB) hubSel = (int) clamp(hubSel + dx, 2);
       else sel = (int) clamp(sel + dx, row.size() + 1);
       boolean moved = was != Objects.hash(menuSel, faceSel, panelSel, libSel, zone, barSel, hubSel, sel);
@@ -922,8 +935,8 @@ public class Home extends Activity {
       // Settings: a ring with eight teeth.
       p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setColor(0xFFFFFFFF); p.setStrokeWidth(8);
       x = bar[3].centerX(); y = 62;
-      c.drawCircle(x, y, 10, p);
-      for (int i = 0; i < 8; i++) {
+      if (!bar[3].isEmpty()) c.drawCircle(x, y, 10, p);
+      for (int i = 0; i < 8 && !bar[3].isEmpty(); i++) {
         float a = (float) Math.cos(Math.PI * i / 4), b = (float) Math.sin(Math.PI * i / 4);
         c.drawLine(x + 11 * a, y + 11 * b, x + 18 * a, y + 18 * b, p);
       }
@@ -932,7 +945,8 @@ public class Home extends Activity {
       p.setColor(0xFF43C463); c.drawCircle(1278, 80, 7, p);
       // Screen off: the power sign.
       p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(0xFFFFFFFF);
-      x = bar[5].centerX(); r.set(x - 16, 48, x + 16, 80); c.drawArc(r, -55, 290, false, p); c.drawLine(x, 44, x, 62, p);
+      x = bar[5].centerX(); r.set(x - 16, 48, x + 16, 80);
+      if (!bar[5].isEmpty()) { c.drawArc(r, -55, 290, false, p); c.drawLine(x, 44, x, 62, p); }
       p.setStyle(Paint.Style.FILL);
       if (battery >= 0) battery(c, end);
       text(c, clock(), 1838, 74, 37, light, 0xFFFFFFFF, Paint.Align.RIGHT);
