@@ -290,7 +290,7 @@ public class Home extends Activity {
     @Override public void moved() { shelf.setKeepScreenOn(drive.busy()); shelf.invalidate(); } // asleep, the Wi-Fi would go too
     @Override public void came(String key) { came = key; moved(); findGames(); }
     @Override public void failed(Games.Game g, String why) { moved(); shelf.notice(g.title, why, Shelf.NOTE_GAME); }
-    @Override public void cleared(String title) { shelf.notice(title, say("Đã xóa khỏi máy để lấy chỗ", "Removed from the Portal to make room"), Shelf.NOTE_GAME); }
+    @Override public void cleared(String title) { findGames(); shelf.notice(title, say("Đã xóa khỏi máy để lấy chỗ", "Removed from the Portal to make room"), Shelf.NOTE_GAME); }
     @Override public void saved(int down, String failed) {
       if (failed != null) { if (!failed.equals(trouble)) shelf.notice(say("Chưa đồng bộ được save", "Saves not synced"), failed, Shelf.NOTE_GAME); } // the same trouble is told once
       else shelf.notice(say("Save đã cập nhật", "Saves updated"), down + say(" save từ Google Drive", down == 1 ? " save from Google Drive" : " saves from Google Drive"), Shelf.NOTE_GAME);
@@ -421,6 +421,7 @@ public class Home extends Activity {
   private Intent again; // the game just sent to RetroArch
   private long sent;
   private void play(App a) {
+    if (a.game.here && !a.game.file.exists()) { findGames(); return; } // gone since it was last looked at
     if (!a.game.here) {
       if (drive.state(a.key) != Drive.NO) return;
       if (!online()) { Toast.makeText(this, say("Cần Wi-Fi để tải trò chơi này", "This game needs Wi-Fi to download"), Toast.LENGTH_LONG).show(); return; }
