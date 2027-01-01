@@ -49,7 +49,7 @@ final class Drive {
 
   private volatile boolean saving;
   /** Makes the saves here and in Google Drive the same. Quietly, unless something came or went wrong. */
-  void saves() {
+  void saves(Notes notes, Times times) {
     if (saving || !Games.allowed()) return;
     saving = true;
     look.execute(() -> {
@@ -62,13 +62,20 @@ final class Drive {
         File shared = Environment.getExternalStorageDirectory(), ra = new File(shared, "RetroArch/saves"), one = new File(Games.root(), "psp/PSP"), two = new File(shared, "PSP");
         Map<String, String> last = new HashMap<>();
         for (Map.Entry<String, ?> e : synced.getAll().entrySet()) last.put(e.getKey(), (String) e.getValue());
-        Saves.Did d = Saves.sync(Saves.find(ra, one, two), new Saves.Script(script), last, away, ra, two.isDirectory() && !one.isDirectory() ? two : one, open());
+        Saves.Script far = new Saves.Script(script);
+        Map<String, Saves.There> there = far.list();
+        Saves.Did d = Saves.sync(Saves.find(ra, one, two), new Saves.Far() { // asked for the list once
+          @Override public Map<String, Saves.There> list() { return there; }
+          @Override public byte[] get(String id) throws IOException { return far.get(id); }
+          @Override public void put(String path, String sum, byte[] b) throws IOException { far.put(path, sum, b); }
+        }, last, away, ra, two.isDirectory() && !one.isDirectory() ? two : one, open());
         SharedPreferences.Editor ed = synced.edit();
         for (Map.Entry<String, String> e : last.entrySet()) ed.putString(e.getKey(), e.getValue());
         ed.apply();
         down = d.down;
         if (!d.failed.isEmpty()) { failed = d.failed.get(0); android.util.Log.w("Drive", "saves: " + d.failed); }
         android.util.Log.i("Drive", "saves: " + d.up + " up, " + d.down + " down");
+        try { if (notes.trade(far, there, times)) ui.post(told::moved); } catch (IOException | RuntimeException e) { android.util.Log.w("Drive", "notes", e); } // the saves are what matters
       } catch (IOException | RuntimeException e) { android.util.Log.w("Drive", "saves", e); failed = String.valueOf(e.getMessage()); }
       finally {
         saving = false;

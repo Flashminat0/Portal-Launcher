@@ -48,7 +48,7 @@ final class Saves {
   }
   /** Where a save that is only in Google Drive belongs; null for a path that leads anywhere else. */
   static One place(String path, File retroarch, File psp) {
-    for (String s : path.split("/", -1)) if (s.isEmpty() || s.equals(".") || s.equals("..") || s.indexOf('\\') >= 0) return null;
+    for (String s : path.split("/", -1)) if (s.isEmpty() || s.startsWith(".") || s.indexOf('\\') >= 0) return null; // what starts with a dot is no save
     if (path.startsWith("RetroArch/")) return new One(path, new File(retroarch, path.substring(10)));
     if (path.startsWith("3DS/sdmc/Nintendo 3DS/") && path.endsWith("/data")) return new One(path, new File(azahar(retroarch), path.substring(4)));
     if (path.matches("PSP/[^/]+")) return new One(path, new File(psp, "SAVEDATA/" + path.substring(4)));

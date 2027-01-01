@@ -104,6 +104,12 @@ To use the old one again, press Options on the keyboard and choose **Use another
 
 Covers come from the free collection of [libretro](https://thumbnails.libretro.com). For a game without one, press Options and **Choose a picture**. Opening the game you played last goes on where it was, as long as RetroArch is still open.
 
+### Your play time
+
+Press the strip **Your play time** at the end of For you. It opens a page with every game you played, the longest first, and for the one you are at: how long, on how many days, when last, and what its save says. That is that nothing is saved yet, when the save was written, or for the Pokémon games of the Game Boy Advance whose it is and how long the game has counted.
+
+The page can also have a few words for you and a tip for each game, written by whoever you like. With the saves' script set up, the launcher keeps a sheet of what you played next to the saves in your Google Drive; [tools/play-notes.py](tools/play-notes.py) fetches it on a computer and sends the words back. Without them the page is just the numbers.
+
 ### Ratings
 
 With a free key from [RAWG](https://rawg.io/apidocs) a game shows its Metacritic score in a ring, the players' stars, its kind, its year and a few words about it. Put `rawg=` and your key on a line of its own in `ROMs/drive.txt`. All of it is by [RAWG](https://rawg.io); only a game's name and console go there.
