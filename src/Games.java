@@ -11,17 +11,17 @@ import java.util.*;
 final class Games {
   /** A console: its folders, the files it takes, and RetroArch's core for it. Without a core it is PPSSPP's. */
   static final class Sys {
-    final String id, name, core; final int color; final String[] dirs, ends, art; // art: its lists of covers, one for each folder
-    Sys(String id, String name, String core, int color, String[] dirs, String[] art, String... ends) { this.id = id; this.name = name; this.core = core; this.color = color; this.dirs = dirs; this.art = art; this.ends = ends; }
+    final String id, name, brief, core; final int color; final String[] dirs, ends, art; // art: its lists of covers, one for each folder
+    Sys(String id, String name, String brief, String core, int color, String[] dirs, String[] art, String... ends) { this.id = id; this.name = name; this.brief = brief; this.core = core; this.color = color; this.dirs = dirs; this.art = art; this.ends = ends; }
     boolean takes(String file) { String f = file.toLowerCase(Locale.ROOT); for (String e : ends) if (f.endsWith("." + e)) return true; return false; }
   }
   private static String[] l(String... s) { return s; }
   static final Sys[] ALL = {
-    new Sys("gb", "Game Boy", "gambatte", 0xFF5B7F2B, l("gb", "gbc"), l("Nintendo - Game Boy", "Nintendo - Game Boy Color"), "gb", "gbc", "zip", "7z"),
-    new Sys("gba", "Game Boy Advance", "mgba", 0xFF4B3FA8, l("gba"), l("Nintendo - Game Boy Advance"), "gba", "zip", "7z"),
-    new Sys("nds", "Nintendo DS", "melondsds", 0xFF3E6C8F, l("nds"), l("Nintendo - Nintendo DS"), "nds", "zip", "7z"),
-    new Sys("n3ds", "Nintendo 3DS", "azahar", 0xFFA8323E, l("n3ds", "3ds"), l("Nintendo - Nintendo 3DS", "Nintendo - Nintendo 3DS"), "3ds", "cci", "cxi", "3dsx", "zcci", "zcxi"),
-    new Sys("psp", "PSP", null, 0xFF2D5FA8, l("psp"), l("Sony - PlayStation Portable"), "iso", "cso", "chd", "pbp"),
+    new Sys("gb", "Game Boy", "Game Boy", "gambatte", 0xFF5B7F2B, l("gb", "gbc"), l("Nintendo - Game Boy", "Nintendo - Game Boy Color"), "gb", "gbc", "zip", "7z"),
+    new Sys("gba", "Game Boy Advance", "GBA", "mgba", 0xFF4B3FA8, l("gba"), l("Nintendo - Game Boy Advance"), "gba", "zip", "7z"),
+    new Sys("nds", "Nintendo DS", "DS", "melondsds", 0xFF3E6C8F, l("nds"), l("Nintendo - Nintendo DS"), "nds", "zip", "7z"),
+    new Sys("n3ds", "Nintendo 3DS", "3DS", "azahar", 0xFFA8323E, l("n3ds", "3ds"), l("Nintendo - Nintendo 3DS", "Nintendo - Nintendo 3DS"), "3ds", "cci", "cxi", "3dsx", "zcci", "zcxi"),
+    new Sys("psp", "PSP", "PSP", null, 0xFF2D5FA8, l("psp"), l("Sony - PlayStation Portable"), "iso", "cso", "chd", "pbp"),
   };
 
   static final class Game {

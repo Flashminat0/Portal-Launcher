@@ -98,7 +98,16 @@ final class Drive {
     return art = m;
   }
   /** Where the player's own picture of a game is in the folder, or null. Not on the main thread. */
-  String picture(Games.Game g) { Map<String, String> m = art(); String p = m.isEmpty() ? null : Match.own(g.sys.id, g.file.getName(), m.keySet()); return p == null ? null : m.get(p); }
+  String picture(Games.Game g) { return own(g, Match::picture); }
+  /** And a clip of it. */
+  String clip(Games.Game g) { return own(g, Match::clip); }
+  private String own(Games.Game g, java.util.function.Predicate<String> kind) {
+    Map<String, String> m = art();
+    List<String> l = new ArrayList<>();
+    for (String k : m.keySet()) if (kind.test(k)) l.add(k);
+    String p = l.isEmpty() ? null : Match.own(g.sys.id, g.file.getName(), l);
+    return p == null ? null : m.get(p);
+  }
 
   /** The games on the Portal and those in the folder as one list. Not on the main thread. */
   List<Games.Game> merge(List<Games.Game> here) {
@@ -155,12 +164,12 @@ final class Drive {
       }
     });
   }
-  private static final Set<String> ART = new HashSet<>(Arrays.asList("art", "covers", "cover", "boxart", "images", "pictures"));
+  private static final Set<String> ART = new HashSet<>(Arrays.asList("art", "covers", "cover", "boxart", "images", "pictures", "video", "videos", "clips", "previews"));
   private static Games.Sys sys(String folder) { for (Games.Sys s : Games.ALL) for (String d : s.dirs) if (d.equalsIgnoreCase(folder.trim())) return s; return null; }
   private static void pictures(String id, String console, int deep, Map<String, String> out) throws IOException {
     for (Cloud.Item i : Cloud.list(id)) {
       if (i.folder) { Games.Sys s = sys(i.name); if (deep < 2) pictures(i.id, s != null ? s.id : console, deep + 1, out); }
-      else if (Match.picture(i.name) && i.name.indexOf('\t') < 0) out.put(console + "/" + i.name.replace('\n', ' '), i.id);
+      else if ((Match.picture(i.name) || Match.clip(i.name)) && i.name.indexOf('\t') < 0) out.put(console + "/" + i.name.replace('\n', ' '), i.id);
     }
   }
   private List<Row> listing(String id, Map<String, String> seen) throws IOException {
@@ -194,7 +203,7 @@ final class Drive {
       String n = Cloud.safe(i.name);
       if (n == null) continue;
       if (i.folder) { if (deep < 2) walk(i.id, path + "/" + n, s, deep + 1, out, had, seen); }
-      else if (Match.picture(n)) seen.put(s.id + "/" + n, i.id); // beside its game
+      else if (Match.picture(n) || Match.clip(n)) seen.put(s.id + "/" + n, i.id); // beside its game
       else if (s.takes(n) && had.add(path + "/" + n)) out.add(new Row(path + "/" + n, i.id, 0));
     }
   }

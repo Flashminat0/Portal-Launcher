@@ -24,6 +24,23 @@ final class Signs {
     p.setStyle(Paint.Style.FILL); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeJoin(Paint.Join.MITER);
     c.restore();
   }
+  /** A console, for its tab: its shape, in a square of 24. */
+  static void console(Canvas c, Paint p, String id, float cx, float cy, float size, int color) {
+    c.save(); c.translate(cx - size / 2, cy - size / 2); c.scale(size / 24, size / 24);
+    p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.7f); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(color);
+    switch (id) {
+      case "gb": c.drawRoundRect(5.5f, 2, 18.5f, 22, 2, 2, p); c.drawRect(8, 4.8f, 16, 11, p); cross(c, p, 9.2f, 16); c.drawPoint(14, 16.8f, p); c.drawPoint(16, 15.2f, p); break;
+      case "gba": path.rewind(); path.moveTo(4, 7); path.quadTo(12, 4.6f, 20, 7); path.quadTo(23, 8, 22.6f, 13); path.quadTo(22, 18, 19, 18); path.lineTo(5, 18); path.quadTo(2, 18, 1.4f, 13); path.quadTo(1, 8, 4, 7); path.close(); c.drawPath(path, p); c.drawRect(7.6f, 8.6f, 16.4f, 14.8f, p); cross(c, p, 4.6f, 11.4f); c.drawPoint(18.8f, 12.2f, p); c.drawPoint(20.4f, 10.8f, p); break;
+      case "nds": c.drawRoundRect(3.5f, 2.5f, 20.5f, 11.4f, 1.6f, 1.6f, p); c.drawRect(8, 4.4f, 16, 9.6f, p); c.drawRoundRect(3.5f, 12.6f, 20.5f, 21.5f, 1.6f, 1.6f, p); c.drawRect(8, 14.4f, 16, 19.6f, p); c.drawPoint(5.8f, 17, p); c.drawPoint(18.2f, 17, p); break;
+      case "n3ds": c.drawRoundRect(2.5f, 2.5f, 21.5f, 11.4f, 1.6f, 1.6f, p); c.drawRect(5, 4.4f, 19, 9.6f, p); c.drawRoundRect(2.5f, 12.6f, 21.5f, 21.5f, 1.6f, 1.6f, p); c.drawRect(8.4f, 14.4f, 15.6f, 19.6f, p); c.drawCircle(5.4f, 15.6f, 1.1f, p); c.drawPoint(5.4f, 19, p); c.drawPoint(18.6f, 17, p); break;
+      case "psp": c.drawRoundRect(1.2f, 6, 22.8f, 18, 5.4f, 5.4f, p); c.drawRect(6.4f, 8, 17.6f, 16, p); c.drawPoint(3.8f, 11.4f, p); c.drawPoint(3.8f, 14, p); c.drawPoint(20.2f, 10.8f, p); c.drawPoint(20.2f, 13.4f, p); break;
+      case "apps": for (int i = 0; i < 4; i++) { float x = 4 + i % 2 * 9, y = 4 + i / 2 * 9; c.drawRoundRect(x, y, x + 7, y + 7, 1.8f, 1.8f, p); } break;
+      default: path.rewind(); path.moveTo(7, 7); path.lineTo(17, 7); path.quadTo(21, 7, 22, 13); path.quadTo(22.8f, 18, 20, 18); path.quadTo(18, 18, 16, 15); path.lineTo(8, 15); path.quadTo(6, 18, 4, 18); path.quadTo(1.2f, 18, 2, 13); path.quadTo(3, 7, 7, 7); path.close(); c.drawPath(path, p); cross(c, p, 7.6f, 11); c.drawPoint(15.4f, 12, p); c.drawPoint(17.4f, 10.2f, p); // a controller, for all of them
+    }
+    p.setStyle(Paint.Style.FILL); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeJoin(Paint.Join.MITER);
+    c.restore();
+  }
+  private static void cross(Canvas c, Paint p, float x, float y) { c.drawLine(x - 1.3f, y, x + 1.3f, y, p); c.drawLine(x, y - 1.3f, x, y + 1.3f, p); }
   private static final Path path = new Path();
   private static void line(Canvas c, Paint p, float... at) { path.rewind(); path.moveTo(at[0], at[1]); for (int i = 2; i < at.length; i += 2) path.lineTo(at[i], at[i + 1]); c.drawPath(path, p); }
 }

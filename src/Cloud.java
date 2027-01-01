@@ -63,8 +63,9 @@ final class Cloud {
     return c;
   }
   static String FILES = "https://drive.usercontent.google.com/download"; // another place only when it is being tried
+  static String address(String id) { return FILES + "?id=" + id + "&export=download&confirm=t"; }
   private static HttpURLConnection file(String id, String range) throws IOException {
-    HttpURLConnection c = open(FILES + "?id=" + id + "&export=download&confirm=t");
+    HttpURLConnection c = open(address(id));
     c.setRequestProperty("Range", range);
     c.setRequestProperty("Accept-Encoding", "identity");
     int code = c.getResponseCode();

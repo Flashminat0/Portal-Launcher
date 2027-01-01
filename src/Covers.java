@@ -111,10 +111,7 @@ final class Covers {
       try {
         String name = Match.best(g.file.getName(), list(g.art));
         if (name == null) { kept.edit().putLong(g.key(), now).apply(); return; }
-        String at = FROM + Uri.encode(g.art) + "/Named_Boxarts/";
-        byte[] png;
-        try { png = get(at + Uri.encode(name, ",") + ".png", 8 << 20); }
-        catch (FileNotFoundException e) { png = get(at + Uri.encode(name) + ".png", 8 << 20); } // the server may remember one spelling of it as missing
+        byte[] png = picture(g.art, "Boxarts", name);
         Bitmap b = BitmapFactory.decodeByteArray(png, 0, png.length);
         if (b == null) throw new IOException("not a picture: " + name);
         keep(g, b);
@@ -124,6 +121,39 @@ final class Covers {
       }
     });
   }
+  /** The server may remember one spelling of an address as missing, and have the picture under another. */
+  private static byte[] picture(String art, String kind, String name) throws IOException {
+    String at = FROM + Uri.encode(art) + "/Named_" + kind + "/", comma = Uri.encode(name, ","), all = Uri.encode(name);
+    for (String s : new String[] {comma, all, comma.replace("(", "%28").replace(")", "%29"), all.replace("(", "%28").replace(")", "%29")})
+      try { return get(at + s + ".png", 8 << 20); } catch (FileNotFoundException e) { /* the next one */ }
+    String first = name.replaceAll(" \\(Rev [^)]*\\)", ""); // a later printing looks like the first
+    if (!first.equals(name)) return picture(art, kind, first);
+    throw new FileNotFoundException(kind + ": " + name);
+  }
+  /** A game's title and a scene from it, for a look at it. What is found goes the way of the other covers. */
+  void stills(Games.Game g, java.util.function.Consumer<List<Bitmap>> then) {
+    net.execute(() -> {
+      List<Bitmap> l = new ArrayList<>();
+      for (String kind : new String[] {"Titles", "Snaps"}) try {
+        File f = new File(dir, name(g.key() + "#" + kind));
+        Bitmap b = f.exists() ? BitmapFactory.decodeFile(f.getPath()) : null;
+        if (b != null) f.setLastModified(System.currentTimeMillis());
+        else {
+          if (System.currentTimeMillis() - kept.getLong(kind + " " + g.key(), 0) < 7 * DAY) continue;
+          String n = Match.best(g.file.getName(), list(g.art));
+          byte[] p = n == null ? null : picture(g.art, kind, n);
+          b = p == null ? null : BitmapFactory.decodeByteArray(p, 0, p.length);
+          if (b == null) throw new FileNotFoundException(kind);
+          write(f, p);
+        }
+        l.add(b);
+      }
+      catch (FileNotFoundException e) { kept.edit().putLong(kind + " " + g.key(), System.currentTimeMillis()).apply(); }
+      catch (IOException | RuntimeException e) { android.util.Log.i("Covers", g.title + " " + kind + ": " + e); }
+      ui.post(() -> then.accept(l));
+    });
+  }
+
   /** Looks again, now that there may be a network. */
   void again() { asked.clear(); }
   private volatile Set<String> stay = new HashSet<>(); // the files of the games on the home screen
@@ -242,25 +272,6 @@ final class Covers {
     v.save(); v.translate(20, 22); s.draw(v); v.restore();
     t.setTextSize(21); t.setColor(0xB3FFFFFF); t.setTypeface(Typeface.DEFAULT);
     v.drawText(under, 20, TILE - 20, t);
-    return b;
-  }
-  /** A folder: up to four of what is in it, on the console's colour. */
-  static Bitmap folder(List<Bitmap> in, int color) {
-    Bitmap b = Bitmap.createBitmap(TILE, TILE, Bitmap.Config.ARGB_8888);
-    Canvas v = new Canvas(b);
-    float[] h = new float[3]; Color.colorToHSV(color, h);
-    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    p.setShader(new LinearGradient(0, 0, TILE, TILE, color, Color.HSVToColor(new float[] {h[0], h[1], h[2] * 0.5f}), Shader.TileMode.CLAMP));
-    v.drawPaint(p); p.setShader(null);
-    float edge = 24, gap = 14, one = (TILE - 2 * edge - gap) / 2;
-    Path path = new Path(); RectF r = new RectF();
-    for (int i = 0; i < 4; i++) {
-      float x = edge + i % 2 * (one + gap), y = edge + i / 2 * (one + gap);
-      r.set(x, y, x + one, y + one);
-      if (i >= in.size()) { p.setColor(0x24FFFFFF); v.drawRoundRect(r, 14, 14, p); p.setColor(0xFFFFFFFF); continue; }
-      path.rewind(); path.addRoundRect(r, 14, 14, Path.Direction.CW);
-      v.save(); v.clipPath(path); v.drawBitmap(in.get(i), null, r, p); v.restore();
-    }
     return b;
   }
 }

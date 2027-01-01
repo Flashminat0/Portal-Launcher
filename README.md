@@ -14,7 +14,8 @@ A light home screen for a PlayStation Portal that runs Android. It is made for t
 - **One row of apps**, the last one opened comes first. Two tabs: Games and Media.
 - **Your games as tiles**, each with its cover. A press opens the game itself in RetroArch or PPSSPP. See [Games](#games).
 - **Pin** an app and it stays in front.
-- **Library** with a folder for each console and one for the apps. You choose which ones the home screen shows.
+- **Library** with a tab for each console and one for the apps, what is on the Portal or in Google Drive, and the order you like.
+- **A look at a game** before you play: stay on it for two seconds and its title and a scene, or a clip of yours, play where its cover is.
 - **Welcome screen** with the time and date when the Portal wakes on the home screen.
 - **Quick controls**: volume, brightness, Bluetooth, Wi-Fi, button sounds, controller rumble and light, keyboard, background, updates.
 - **Controller keyboard**: type in any app without touching the screen. Every key has its button, you can also point by tilting the Portal, and it comes in three sizes for typing by touch. English and Vietnamese (Telex), signs, accents and emoji.
@@ -109,6 +110,8 @@ The launcher looks for new games when you come back to it and when you open the 
 
 A game that is only in Google Drive has a cloud on it. Press it and it downloads, then opens. 500 MB always stay free: when there is less, the games that came from Google Drive and were not played for the longest time leave the Portal again. Pinned games and games you copied yourself stay, and so do all saves.
 
+**Your own clips.** Put short videos in a folder `video` (`video/gba/Name of the game.mp4`). They are streamed when you stay on a game and never kept on the Portal. Without one, the title and a scene from the free collection are shown.
+
 **Your own covers.** Put pictures in a folder `art` beside the others, named like the games (`art/gba/Name of the game.png`), or right beside a game. Each is fetched when its game comes on the screen. A game without one gets its cover from the free collection. Only the covers of the games on your home screen, and the ones you chose on the Portal, stay there; the others go again after three days, or sooner when room is short.
 
 **Saves, both ways.** A link cannot write, so this needs a small script in your own Google account: [docs/drive-saves.gs](docs/drive-saves.gs) says how. Saves go up after you play and come down when they are newer there. What gives way is kept: in your Google Drive's bin, or on the Portal.
@@ -130,7 +133,8 @@ A game that is only in Google Drive has a cloud on it. Press it and it downloads
 | Triangle, or Home on the home screen | Quick controls |
 | Square | Look in Google Drive for new games, and sync the saves |
 | Options, or hold an app | App menu: where it shows, info, uninstall |
-| L1 / R1 | Games / Media |
+| L1 / R1 | Games / Media, in the library the consoles |
+| L2 / R2 | In the library, two rows up or down |
 | Up | Top bar: quick controls, settings, your picture, screen off |
 
 Touch works everywhere too.

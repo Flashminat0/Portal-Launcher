@@ -56,6 +56,7 @@ final class Match {
     return found;
   }
   static boolean picture(String file) { return file.toLowerCase(Locale.ROOT).matches(".*\\.(png|jpe?g|webp)"); }
+  static boolean clip(String file) { return file.toLowerCase(Locale.ROOT).matches(".*\\.(mp4|m4v|webm|mkv)"); }
   /** The player's own picture for a game: the one named as its file, else the one that fits best. Pictures go by console/name, or a star for the console when it is for any. */
   static String own(String console, String file, Collection<String> pictures) {
     String name = file.replaceFirst("\\.[^.]+$", "");
