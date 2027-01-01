@@ -303,7 +303,7 @@ final class Shelf extends View {
     if (sheet != null) sheet.draw(c, anew, false);
     note.draw(c);
     c.restore();
-    h.film.at(h.front && !leaves && sheet == null && !note.there() && !h.drive.busy() && page.still() && page.current() != null ? page.current().game : null);
+    h.film.at(h.front && !leaves && sheet == null && !note.there() && page.still() && page.current() != null ? page.current().game : null);
     h.tune.want(h.awake && !leaves && calm() && !h.film.loud());
     if (motion.goes()) postInvalidateOnAnimation(); else if (h.film.moving() || calm()) soon();
   }

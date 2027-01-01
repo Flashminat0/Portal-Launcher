@@ -38,7 +38,7 @@ final class Film implements TextureView.SurfaceTextureListener {
   /** The game the player is at now, or null for none. */
   void at(Games.Game g) {
     String k = g == null ? null : g.key();
-    if (Objects.equals(k, key)) return;
+    if (Objects.equals(k, key)) { if (player != null && drive.busy()) { end(); since = 0; still(g); } return; } // a clip is streamed: a game on its way needs the line more
     stop();
     key = k; game = g;
     if (g != null) ui.postDelayed(begin, WAIT);
@@ -48,7 +48,7 @@ final class Film implements TextureView.SurfaceTextureListener {
     if (g == null) return;
     find.execute(() -> {
       String id = drive.clip(g);
-      ui.post(() -> { if (g.key().equals(key)) { if (id != null) play(id); else still(g); } });
+      ui.post(() -> { if (g.key().equals(key)) { if (id != null && !drive.busy()) play(id); else still(g); } });
     });
   }
   private void still(Games.Game g) {
