@@ -8,7 +8,7 @@ import android.provider.Settings;
 
 /** What the quick panel reads and changes. Nothing is changed unless its row is moved or pressed. */
 final class Quick {
-  static final int VOLUME = 0, LIGHT = 1, BLUETOOTH = 2, WIFI = 3, SOUND = 4, TOUCH = 5, LAMP = 6, KEYS = 7, WALL = 8, SYNC = 9, ABOUT = 10, ROWS = 11;
+  static final int VOLUME = 0, LIGHT = 1, BLUETOOTH = 2, WIFI = 3, SOUND = 4, TOUCH = 5, LAMP = 6, KEYS = 7, WALL = 8, SYNC = 9, SETTINGS = 10, SLEEP = 11, ABOUT = 12, ROWS = 13;
   private final Activity a;
   private final AudioManager audio;
   private final Feel feel;
@@ -24,6 +24,8 @@ final class Quick {
       case SOUND: return Home.say("Tiếng khi bấm", "Button sounds");
       case WALL: return Home.say("Ảnh nền", "Background");
       case SYNC: return Home.say("Đồng bộ Google Drive", "Sync Google Drive");
+      case SETTINGS: return Home.say("Cài đặt", "Settings");
+      case SLEEP: return Home.say("Tắt màn hình", "Turn screen off");
       case ABOUT: return Home.say("Cập nhật, thông tin", "Updates & about");
       case KEYS: return Home.say("Bàn phím tay cầm", "Controller keyboard");
       case LAMP: return Home.say("Đèn tay cầm", "Controller light");
@@ -41,7 +43,7 @@ final class Quick {
     if (row == WIFI) return online ? Home.say("Đã nối", "Connected") : Home.say("Chưa nối", "Not connected");
     if (row == LAMP) return "›";
     if (row == KEYS) return keysChosen() ? Home.say("Đang dùng", "In use") : keysOn() ? Home.say("Bấm để chọn", "Press to choose") : Home.say("Bấm để bật", "Press to turn on");
-    if (row == WALL) return "›";
+    if (row == WALL || row == SETTINGS) return "›";
     if (toggle(row)) return on(row) ? Home.say("Bật", "On") : Home.say("Tắt", "Off");
     if (row != BLUETOOTH) return "";
     for (AudioDeviceInfo d : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))
@@ -55,6 +57,8 @@ final class Quick {
   void look() {
     java.util.Arrays.fill(has, true);
     has[SYNC] = drive;
+    has[SETTINGS] = opens(a, new Intent(Settings.ACTION_SETTINGS));
+    has[SLEEP] = Sleep.can(a);
     has[LIGHT] = light() || opens(a, brightness());
     has[BLUETOOTH] = opens(a, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
     has[WIFI] = opens(a, new Intent(Settings.ACTION_WIFI_SETTINGS));

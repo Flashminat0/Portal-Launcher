@@ -11,10 +11,10 @@ A light home screen for a PlayStation Portal that runs Android. It is made for t
 
 ## What it does
 
-- **For you** comes first: the game you played last, how much you played this week and what the most, your favorites and what you keep for later. Then **Games**, the ten you played last, and **Apps**.
+- **For you** comes first: the game you played last, how much you played this week and what the most, your favorites and what you keep for later. Then **Games**, all of them or one console's, and **Apps**.
 - **Your games as tiles**, each with its cover. A press opens the game itself in RetroArch or PPSSPP. See [Games](#games).
 - **Pin** an app and it stays in front.
-- **Library** with a tab for each console and one for the apps, what is on the Portal or in Google Drive, and the order you like.
+- **Nothing but the games on the screen.** The name, what others think of it and the covers; everything else is in the Options menu, filters, order and sync too.
 - **A look at a game** before you play: stay on it for two seconds and its title and a scene, or a clip of yours, play where its cover is.
 - **Welcome screen** with the time and date when the Portal wakes on the home screen.
 - **Quick controls**: volume, brightness, Bluetooth, Wi-Fi, button sounds, controller rumble and light, keyboard, background, updates.
@@ -137,9 +137,8 @@ A game that is only in Google Drive has a cloud on it. Press it and it downloads
 | Triangle, or Home on the home screen | Quick controls |
 | Square | Look in Google Drive for new games, and sync the saves |
 | Options, or hold an app | App menu: where it shows, info, uninstall |
-| L1 / R1 | For you / Games / Apps, in the library the consoles |
-| Triangle in the library | Favorite |
-| L2 / R2 | In the library, two rows up or down |
+| L1 / R1 | For you / Games / Apps |
+| L2 / R2 | In Games, the next console |
 | Up | Top bar: quick controls, settings, your picture, screen off |
 
 Touch works everywhere too.
