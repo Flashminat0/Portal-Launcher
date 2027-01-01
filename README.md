@@ -2,11 +2,22 @@
 
 A home screen for the PlayStation Portal that puts your games first. Your retro library lives in Google Drive, comes down when you press play, and looks like it belongs on the console.
 
+![Portal Games: the home screen, the library and the controller light](docs/preview.webp)
+
+**[Download](https://github.com/Flashminat0/Portal-Launcher/releases/latest)** · **[Setup guide](docs/SETUP.md)**
+
 It runs on a Portal with Android, through [Q-HEN](https://github.com/TheOfficialFloW/Q-HEN) by Andy Nguyen (TheOfficialFloW). This launcher does not unlock the Portal and does not install Android: do that first, with the Q-HEN guide.
 
 > Portal Games began as a fork of [Portal Launcher](https://github.com/kyozxx/Portal-Launcher) by [Kyozx](https://github.com/kyozxx). The home screen has since been rewritten around games. The controller keyboard, the welcome screen's idea and the backgrounds are still Kyozx's work. If you want a general launcher with many languages, use the original.
 
 ## What you get
+
+| | |
+| :---: | :---: |
+| ![For you, with the last game, the week and a game for tonight](docs/for-you.jpg) | ![A shelf of games played before, in the colors of the one in front](docs/shelf.jpg) |
+| For you | The screen takes each game's colors |
+| ![The library with covers, stars and a description](docs/games.jpg) | ![The controller light with all colors](docs/light.jpg) |
+| Your library | Controller light |
 
 **For you**
 - A large card for the game you were playing, with a moment of it moving in the card, and Continue.
