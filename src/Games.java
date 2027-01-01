@@ -25,9 +25,10 @@ final class Games {
   };
 
   static final class Game {
-    final Sys sys; final String path, title, art; final File file; final long size;
+    final Sys sys; final String path, title, art; final File file; final long size; final boolean here;
+    String id; // in Google Drive, when it is there
     int tint; // the cover's colour, once it is known
-    Game(Sys sys, String path, File file, String art) { this.sys = sys; this.path = path; this.file = file; this.art = art; size = file.length(); title = Match.title(file.getName()); }
+    Game(Sys sys, String path, File file, String art, long size, boolean here) { this.sys = sys; this.path = path; this.file = file; this.art = art; this.size = size; this.here = here; title = Match.title(file.getName()); }
     String key() { return "game:" + path; }
   }
 
@@ -48,8 +49,18 @@ final class Games {
       String n = f.getName();
       if (n.startsWith(".") || s.core == null && n.equals("PSP") && f.isDirectory()) continue; // PPSSPP's own folder, should it be kept here
       if (f.isDirectory()) { if (deep < 2) walk(f, path + "/" + n, s, art, deep + 1, out); }
-      else if (s.takes(n) && f.length() > 0) out.add(new Game(s, path + "/" + n, f, n.toLowerCase(Locale.ROOT).endsWith(".gbc") ? "Nintendo - Game Boy Color" : art));
+      else if (s.takes(n) && f.length() > 0) out.add(new Game(s, path + "/" + n, f, art(n, art), f.length(), true));
     }
+  }
+  private static String art(String file, String usual) { return file.toLowerCase(Locale.ROOT).endsWith(".gbc") ? "Nintendo - Game Boy Color" : usual; }
+  /** A game that is only in Google Drive, with the place it will have here. */
+  static Game far(String path, String id, long size) {
+    for (Sys s : ALL) for (int i = 0; i < s.dirs.length; i++) if (path.startsWith(s.dirs[i] + "/")) {
+      Game g = new Game(s, path, new File(root(), path), art(path, s.art[i]), size, false);
+      g.id = id;
+      return g;
+    }
+    return null;
   }
 
   private static final String[] RETROARCH = {"com.retroarch.aarch64", "com.retroarch", "com.retroarch.ra32"}, PPSSPP = {"org.ppsspp.ppssppgold", "org.ppsspp.ppsspp"};

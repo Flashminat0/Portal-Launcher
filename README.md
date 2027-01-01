@@ -97,6 +97,18 @@ To use the old one again, press Options on the keyboard and choose **Use another
 
 Covers come from the free collection of [libretro](https://thumbnails.libretro.com) and are kept on the Portal. For a game without one, press Options and **Choose a picture**. Opening the game you played last goes on where it was, as long as RetroArch is still open.
 
+### Games in Google Drive
+
+The Portal has little room, so your games can stay in a Google Drive folder and come when you play them.
+
+1. In Google Drive, make a folder with the folders of the table above inside (`gb`, `gba`, `nds`, `n3ds`, `psp`) and put your games there.
+2. Share it: **Anyone with the link**, as **Viewer**. Keep the link to yourself.
+3. Make a text file `ROMs/drive.txt` on the Portal with that link in it.
+
+A game that is only in Google Drive has a cloud on it. Press it and it downloads, then opens. 500 MB always stay free: when there is less, the games that came from Google Drive and were not played for the longest time leave the Portal again. Pinned games and games you copied yourself stay, and so do all saves.
+
+**Saves, both ways.** A link cannot write, so this needs a small script in your own Google account: [docs/drive-saves.gs](docs/drive-saves.gs) says how. Saves go up after you play and come down when they are newer there. What gives way is kept: in your Google Drive's bin, or on the Portal.
+
 ### Optional
 
 - **Hide Android's three buttons under the keyboard:** they belong to the system. Choose gesture navigation in Android's settings and they are gone.

@@ -20,9 +20,9 @@ import java.util.*;
  *  draws nothing while idle. */
 public class Home extends Activity {
   /** A tile: an app, or a game, or a folder of them, or something to do. */
-  static final class App { String key, name; ComponentName cn; UserHandle user; Bitmap tile, back; long used, pin; int place; Games.Game game; List<App> inside; Runnable act; }
+  static final class App { String key, name; ComponentName cn; UserHandle user; Bitmap tile, back; long used, pin; int place, usual; Games.Game game; List<App> inside; Runnable act; }
   static final int HIDDEN = -1, GAMES = 0, MEDIA = 1;
-  private static final int MOST = 14; // games on the home screen, besides the pinned ones; the library has them all
+  private static final int MOST = 10; // games played last on the home screen, besides the pinned ones; the library has them all
 
   /** Vietnamese on a Portal set to Vietnamese, English on any other. */
   static boolean vi() { return Locale.getDefault().getLanguage().equals("vi"); }
@@ -39,6 +39,7 @@ public class Home extends Activity {
   private Quick quick;
   private Walls walls;
   private Covers covers;
+  private Drive drive;
   private boolean front;
   private int battery = -1, loads;
   private boolean charging, opened;
@@ -80,6 +81,7 @@ public class Home extends Activity {
     quick = new Quick(this, feel);
     walls = new Walls(this);
     covers = new Covers(this, () -> shelf.pictures());
+    drive = new Drive(this, fromDrive);
     shelf = new Shelf(this);
     setContentView(shelf);
     getWindow().setBackgroundDrawable(null); // the shelf covers it all
@@ -101,6 +103,7 @@ public class Home extends Activity {
     covers.again();
     sort();
     findGames();
+    ui.removeCallbacks(keepSaves); ui.postDelayed(keepSaves, 12_000); // RetroArch writes a game's save within ten seconds
     shelf.woke();
     if (opened) { opened = false; shelf.home(); }
   }
@@ -120,7 +123,7 @@ public class Home extends Activity {
     if (shelf.screen != shelf.HOME || k.getBoolean("told", false) || !quick.has(Quick.KEYS)) return;
     if (shelf.noteTitle != null) { shelf.postDelayed(tell, 7000); return; } // one notice at a time
     k.edit().putBoolean("told", true).apply();
-    if (!quick.keysOn()) shelf.notice(say("Gõ chữ bằng tay cầm", "Type with the controller"), say("Bấm △, chọn Bàn phím tay cầm", "Press △, then Controller keyboard"), true);
+    if (!quick.keysOn()) shelf.notice(say("Gõ chữ bằng tay cầm", "Type with the controller"), say("Bấm △, chọn Bàn phím tay cầm", "Press △, then Controller keyboard"), Shelf.NOTE_KEYS);
   }
   /** Asks Android to open its lock screen; one with a PIN asks for it first and the welcome screen stays until then. */
   private void unlock() {
@@ -237,7 +240,7 @@ public class Home extends Activity {
         a.name = i.getLabel().toString();
         a.tile = tile(i.getIcon(480));
         a.back = backdrop(tint(a.tile));
-        a.place = places.getInt(a.key, usual(i.getApplicationInfo()));
+        a.place = places.getInt(a.key, a.usual = usual(i.getApplicationInfo()));
         found.add(a);
       }
       ui.post(() -> {
@@ -254,8 +257,9 @@ public class Home extends Activity {
   private void findGames() {
     final int mine = ++finds;
     new Thread(() -> {
-      List<Games.Game> found = Games.scan();
       boolean allowed = Games.allowed();
+      List<Games.Game> found = allowed ? drive.merge(Games.scan()) : new ArrayList<>();
+      long room = Drive.free();
       ui.post(() -> {
         if (mine != finds) return;
         Map<String, App> had = new HashMap<>();
@@ -263,17 +267,43 @@ public class Home extends Activity {
         games.clear();
         for (Games.Game g : found) {
           App a = had.get(g.key());
-          if (a == null || a.game.size != g.size) {
-            a = new App();
-            a.key = g.key(); a.name = g.title; a.game = g;
-          }
+          if (a == null || a.game == null) { a = new App(); a.key = g.key(); a.name = g.title; } else g.tint = a.game.tint;
+          a.game = g;
           a.place = places.getInt(a.key, GAMES);
           games.add(a);
         }
         if (!allowed) games.add(asking());
+        free = room;
         sort();
+        drive.look();
+        arrived();
       });
     }).start();
+  }
+  private long free;
+  private String wanted, came; // the game to open as soon as it is here; the one that just came
+  private final Drive.Told fromDrive = new Drive.Told() {
+    @Override public void listed() { findGames(); }
+    @Override public void moved() { shelf.setKeepScreenOn(drive.busy()); shelf.invalidate(); } // asleep, the Wi-Fi would go too
+    @Override public void came(String key) { came = key; moved(); findGames(); }
+    @Override public void failed(Games.Game g, String why) { moved(); shelf.notice(g.title, why, Shelf.NOTE_GAME); }
+    @Override public void cleared(String title) { shelf.notice(title, say("Đã xóa khỏi máy để lấy chỗ", "Removed from the Portal to make room"), Shelf.NOTE_GAME); }
+    @Override public void saved(int down, String failed) {
+      if (failed != null) { if (!failed.equals(trouble)) shelf.notice(say("Chưa đồng bộ được save", "Saves not synced"), failed, Shelf.NOTE_GAME); } // the same trouble is told once
+      else shelf.notice(say("Save đã cập nhật", "Saves updated"), down + say(" save từ Google Drive", down == 1 ? " save from Google Drive" : " saves from Google Drive"), Shelf.NOTE_GAME);
+      trouble = failed;
+    }
+  };
+  private String trouble;
+  private final Runnable keepSaves = () -> { if (online()) drive.saves(); };
+  /** A game has come in: it opens if the player is still waiting at it. */
+  private void arrived() {
+    String key = came;
+    came = null;
+    if (key == null) return;
+    for (App a : games) if (a.key.equals(key) && a.game != null && a.game.here) {
+      if (key.equals(wanted) && front && shelf.waitsAt(a)) play(a); else shelf.notice(a.name, say("Đã tải xong, chơi được rồi", "Downloaded and ready to play"), Shelf.NOTE_GAME);
+    }
   }
   /** Until Android lets the launcher see the games' folders, a tile that asks for it. */
   private App asking() {
@@ -290,14 +320,17 @@ public class Home extends Activity {
   }
   private boolean haveGames() { for (App a : games) if (a.game != null) return true; return false; }
 
+  private boolean played; // any game yet
   private void sort() {
-    boolean direct = haveGames(); // then what plays them has no need of a place of its own, unless the player gave it one
-    for (App a : installed) if (Games.player(a.cn.getPackageName()) && !places.contains(a.key)) a.place = direct ? HIDDEN : GAMES;
+    boolean direct = haveGames(); // then the home screen is for them: an app is in the library, unless the player gave it a place
+    for (App a : installed) if (a.usual == GAMES && !places.contains(a.key)) a.place = direct ? HIDDEN : GAMES;
     apps.clear(); apps.addAll(games); apps.addAll(installed);
     for (App a : apps) { a.used = used.getLong(a.key, 0); a.pin = pins.getLong(a.key, Long.MAX_VALUE); }
     Collator byName = Collator.getInstance();
     apps.sort((a, b) -> a.pin != b.pin ? Long.compare(a.pin, b.pin) : a.used != b.used ? Long.compare(b.used, a.used)
         : (a.cn == null) != (b.cn == null) ? (a.cn == null ? -1 : 1) : byName.compare(a.name, b.name)); // games before apps never opened
+    played = false;
+    for (App a : games) if (a.game != null && a.used > 0) played = true;
     shelf.refresh();
   }
 
@@ -378,6 +411,14 @@ public class Home extends Activity {
   private Intent again; // the game just sent to RetroArch
   private long sent;
   private void play(App a) {
+    if (!a.game.here) {
+      if (drive.state(a.key) != Drive.NO) return;
+      if (!online()) { Toast.makeText(this, say("Cần Wi-Fi để tải trò chơi này", "This game needs Wi-Fi to download"), Toast.LENGTH_LONG).show(); return; }
+      wanted = a.key;
+      drive.fetch(a.game);
+      return;
+    }
+    wanted = null;
     Intent i = Games.intent(this, a.game);
     if (i == null) { Toast.makeText(this, say("Hãy cài ", "Install ") + Games.needs(a.game) + say(" trước", " first"), Toast.LENGTH_LONG).show(); return; }
     try {
@@ -517,7 +558,7 @@ public class Home extends Activity {
       App was = sel < row.size() ? row.get(sel) : null, at = libSel < all.size() ? all.get(libSel) : null;
       row.clear(); all.clear(); shaders.clear(); // a shader keeps its picture, and the old ones are gone
       int shown = 0;
-      for (App a : apps) if (a.place == tab && (a.game == null || a.pin != Long.MAX_VALUE || shown++ < MOST)) row.add(a);
+      for (App a : apps) if (a.place == tab && (a.game == null || a.pin != Long.MAX_VALUE || (played ? a.used > 0 : a.game.here) && shown++ < MOST)) row.add(a); // before the first is played, some that are here
       fill();
       int i = find(row, was);
       sel = i >= 0 ? i : Math.min(sel, row.size());
@@ -548,6 +589,7 @@ public class Home extends Activity {
     }
     private App folder(String id, String name) { App f = new App(); f.key = "folder:" + id; f.name = name; f.place = HIDDEN; f.inside = new ArrayList<>(); return f; }
     private void enter(App f) { folder = f.key.substring(7); folderSel = libSel; folderScroll = scroll; all.clear(); libSel = 0; scroll = 0; refresh(); }
+    boolean waitsAt(App a) { App c = current(); return menu == null && !panel && faces == null && !about && screen != LOCK && zone == ROW && c != null && c.key.equals(a.key); }
     /** A cover has come: it may be on a folder too. */
     void pictures() { for (App a : all) if (a.inside != null) a.tile = null; changed(); }
 
@@ -586,7 +628,11 @@ public class Home extends Activity {
     private String[] items() {
       String here = (menu.place == GAMES ? "✓  " : "") + say("Hiện ở màn chính", "Show on the home screen");
       if (menu.act != null) return new String[] {say("Mở", "Open"), here};
-      if (menu.game != null) return new String[] {say("Chơi", "Play"), menu.pin == Long.MAX_VALUE ? say("Ghim lên đầu", "Pin to the front") : say("Bỏ ghim", "Unpin"), here, say("Chọn ảnh bìa", "Choose a picture")};
+      if (menu.game != null) {
+        List<String> l = new ArrayList<>(Arrays.asList(menu.game.here ? say("Chơi", "Play") : say("Tải về và chơi", "Download and play"), menu.pin == Long.MAX_VALUE ? say("Ghim lên đầu, giữ trong máy", "Pin to the front and keep") : say("Bỏ ghim", "Unpin"), here, say("Chọn ảnh bìa", "Choose a picture")));
+        if (drive.state(menu.key) != Drive.NO) l.add(say("Dừng tải", "Stop the download")); else if (drive.canLeave(menu.game)) l.add(say("Xóa khỏi máy, vẫn còn trong Drive", "Remove from the Portal, keep in Drive"));
+        return l.toArray(new String[0]);
+      }
       return new String[] {say("Mở", "Open"), menu.pin == Long.MAX_VALUE ? say("Ghim lên đầu", "Pin to the front") : say("Bỏ ghim", "Unpin"), (menu.place == GAMES ? "✓  " : "") + say("Hiện ở Trò chơi", "Show in Games"),
           (menu.place == MEDIA ? "✓  " : "") + say("Hiện ở Đa phương tiện", "Show in Media"),
           (menu.place == HIDDEN ? "✓  " : "") + say("Chỉ để trong Thư viện", "Only in the Library"), say("Thông tin, gỡ app", "Info, uninstall")};
@@ -598,6 +644,7 @@ public class Home extends Activity {
       if (i == 0) open(a);
       else if (a.act != null || a.game != null && i == 2) place(a, a.place == GAMES ? HIDDEN : GAMES);
       else if (i == 1) pin(a);
+      else if (a.game != null && i == 4) { if (drive.state(a.key) != Drive.NO) drive.stop(a.key); else drive.leave(a.game); }
       else if (a.game != null) { dressing = a.game; pickPicture(COVER); }
       else if (i == 5) details(a);
       else place(a, i == 2 ? GAMES : i == 3 ? MEDIA : HIDDEN);
@@ -782,10 +829,11 @@ public class Home extends Activity {
     // A notice like the console's: slides in at the top right, stays a few seconds, slides out.
     private String noteTitle, noteText;
     private long noteAt;
-    private boolean noteKeys;
-    void notice(String title, String text) { notice(title, text, false); }
-    void notice(String title, String text, boolean keys) {
-      noteKeys = keys;
+    static final int NOTE_POWER = 0, NOTE_KEYS = 1, NOTE_GAME = 2;
+    private int noteKind;
+    void notice(String title, String text) { notice(title, text, NOTE_POWER); }
+    void notice(String title, String text, int kind) {
+      noteKind = kind;
       noteTitle = title; noteText = text; noteAt = SystemClock.uptimeMillis();
       feel.play(Feel.OPEN);
       announceForAccessibility(title);
@@ -797,15 +845,18 @@ public class Home extends Activity {
       float in = ease(t / 0.4f) * (1 - ease((t - stay) / 0.4f)), x = 1920 - 640 * in;
       c.save(); c.translate(0, 52); // Android says 20% too, in a strip just above
       r.set(x, 124, x + 600, 244); p.setColor(0xF5262A38); c.drawRoundRect(r, 24, 24, p);
-      boolean low = !noteKeys && !charging && battery <= 20;
-      p.setColor(noteKeys ? 0xFF3B82F6 : low ? 0xFFFF6B5E : 0xFF5FE08A); c.drawCircle(x + 66, 184, 34, p);
+      boolean low = noteKind == NOTE_POWER && !charging && battery <= 20;
+      p.setColor(noteKind != NOTE_POWER ? 0xFF3B82F6 : low ? 0xFFFF6B5E : 0xFF5FE08A); c.drawCircle(x + 66, 184, 34, p);
+      if (noteKind == NOTE_GAME) cloud(c, x + 66, 184, 21);
+      else {
       p.setColor(0xFFFFFFFF); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3.5f);
       r.set(x + 47, 173, x + 81, 195); c.drawRoundRect(r, 5, 5, p);
       p.setStyle(Paint.Style.FILL);
-      if (noteKeys) { for (int i = 0; i < 4; i++) c.drawRect(x + 52 + i * 7, 178, x + 55 + i * 7, 181, p); c.drawRect(x + 56, 187, x + 72, 190, p); }
+      if (noteKind == NOTE_KEYS) { for (int i = 0; i < 4; i++) c.drawRect(x + 52 + i * 7, 178, x + 55 + i * 7, 181, p); c.drawRect(x + 56, 187, x + 72, 190, p); }
       else { c.drawRect(x + 83, 180, x + 87, 188, p); c.drawRect(x + 51, 177, x + 51 + 26 * Math.max(0.15f, battery / 100f), 191, p); }
-      text(c, noteTitle, x + 122, 176, 32, medium, 0xFFFFFFFF, Paint.Align.LEFT);
-      text(c, noteText, x + 122, 216, 26, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.LEFT);
+      }
+      short_(c, noteTitle, x + 122, 176, 32, 0xFFFFFFFF, 456, Paint.Align.LEFT);
+      short_(c, noteText, x + 122, 216, 25, 0xB3FFFFFF, 462, Paint.Align.LEFT);
       c.restore();
       if (t < 0.4f || t > stay) postInvalidateOnAnimation(); else postInvalidateDelayed(Math.round((stay - t) * 1000) + 1);
     }
@@ -1043,7 +1094,7 @@ public class Home extends Activity {
       text(c, a == null ? say("Thư viện", "Library") : a.name, LEFT, tall - 366, 56, light, 0xFFFFFFFF, Paint.Align.LEFT);
       if (a == null) { text(c, haveGames() ? say("Tất cả trò chơi và app trên máy.", "Every game and app on the Portal.") : say("Tất cả app trên máy. Chọn app nào hiện ở màn chính tại đây.", "Every app on the Portal. Choose here which ones the home screen shows."), LEFT, tall - 304, 30, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.LEFT); return; }
       if (a.game != null) {
-        text(c, a.game.sys.name + "   ·   " + Games.size(a.game.size), LEFT, tall - 304, 30, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.LEFT);
+        text(c, about(a), LEFT, tall - 304, 30, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.LEFT);
         Bitmap b = covers.big(a.game);
         if (b != null) { // the whole cover at the right
           float k = Math.min(520f / b.getWidth(), (tall - 490) / b.getHeight()), w = b.getWidth() * k, h = b.getHeight() * k, x = 1746 - w, y = 350 + (tall - 490 - h) / 2;
@@ -1055,7 +1106,7 @@ public class Home extends Activity {
       moreBox.set(LEFT + 348, tall - 260, LEFT + 420, tall - 188);
       p.setColor(0x2EFFFFFF);
       c.drawRoundRect(openBox, 36, 36, p); c.drawRoundRect(moreBox, 36, 36, p);
-      text(c, a.game != null ? say("Chơi", "Play") : say("Mở", "Open"), openBox.centerX(), openBox.centerY() + 10, 29, medium, 0xFFFFFFFF, Paint.Align.CENTER);
+      text(c, a.game == null ? say("Mở", "Open") : a.game.here ? say("Chơi", "Play") : drive.state(a.key) != Drive.NO ? Math.round(drive.part() * 100) + "%" : say("Tải về", "Download"), openBox.centerX(), openBox.centerY() + 10, 29, medium, 0xFFFFFFFF, Paint.Align.CENTER);
       for (int i = -1; i < 2; i++) c.drawCircle(moreBox.centerX() + i * 10, moreBox.centerY(), 3, p);
       if (zone == HUB) { r.set(hubSel == 0 ? openBox : moreBox); ring(c, 36); }
     }
@@ -1066,6 +1117,7 @@ public class Home extends Activity {
       r.set(l, TOP, l + s, TOP + s);
       if (i < row.size()) {
         picture(c, face(row.get(i)), round);
+        away(c, row.get(i), l, TOP, s, round);
         if (row.get(i).pin != Long.MAX_VALUE) { // a pin in the corner
           float x = l + s - 22, y = TOP + 20;
           p.setColor(0xB3101425); c.drawCircle(x, y + 3, 15, p);
@@ -1081,6 +1133,37 @@ public class Home extends Activity {
       if (i == sel) {
         if (zone == ROW) { r.set(l, TOP, l + s, TOP + s); ring(c, round); }
       }
+    }
+
+    /** On a game that is not on the Portal: a cloud, or how much of it has come. */
+    private void away(Canvas c, App a, float x, float y, float s, float round) {
+      if (a.game == null || a.game.here) return;
+      int st = drive.state(a.key);
+      r.set(x, y, x + s, y + s); p.setColor(st == Drive.NO ? 0x40000010 : 0x8C000010); c.drawRoundRect(r, round, round, p);
+      float k = s / 236, cx = x + s - 34 * k, cy = y + s - 34 * k;
+      if (st == Drive.NO) { p.setColor(0xCC101425); c.drawCircle(cx, cy, 24 * k, p); cloud(c, cx, cy, 15 * k); return; }
+      r.set(x + s / 2 - 42 * k, y + s / 2 - 42 * k, x + s / 2 + 42 * k, y + s / 2 + 42 * k); // a ring that fills
+      p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(9 * k); p.setStrokeCap(Paint.Cap.ROUND);
+      p.setColor(0x4DFFFFFF); c.drawArc(r, 0, 360, false, p);
+      if (st == Drive.COMES) { p.setColor(0xFFFFFFFF); c.drawArc(r, -90, Math.max(3, 360 * drive.part()), false, p); }
+      p.setStyle(Paint.Style.FILL);
+      if (st == Drive.COMES && s > 120) text(c, Math.round(drive.part() * 100) + "%", x + s / 2, y + s / 2 + 9 * k, 26 * k, medium, 0xFFFFFFFF, Paint.Align.CENTER);
+    }
+    /** A small white cloud, w from its middle to its side. */
+    private void cloud(Canvas c, float x, float y, float w) {
+      p.setColor(0xFFFFFFFF);
+      c.drawCircle(x - w * 0.52f, y + w * 0.18f, w * 0.46f, p); c.drawCircle(x + w * 0.02f, y - w * 0.18f, w * 0.58f, p); c.drawCircle(x + w * 0.58f, y + w * 0.22f, w * 0.42f, p);
+      c.drawRoundRect(x - w * 0.55f, y + w * 0.1f, x + w * 0.6f, y + w * 0.64f, w * 0.27f, w * 0.27f, p);
+    }
+    /** What is known of a game, under its name. */
+    private String about(App a) {
+      Games.Game g = a.game;
+      String s = g.sys.name + (g.size > 0 ? "   ·   " + Games.size(g.size) : "");
+      if (g.here) return g.id == null ? s : s + "   ·   " + say("Trong máy", "On this Portal");
+      int st = drive.state(a.key);
+      if (st == Drive.NO) return s + "   ·   " + say("Trong Google Drive", "In Google Drive");
+      if (st == Drive.WAITS || drive.all() == 0) return s + "   ·   " + say("Đang chờ tải…", "Waiting to download…");
+      return g.sys.name + "   ·   " + say("Đang tải ", "Downloading ") + Games.size(drive.got()) + say(" trên ", " of ") + Games.size(drive.all());
     }
 
     private void drawBar(Canvas c) {
@@ -1138,6 +1221,12 @@ public class Home extends Activity {
       text(c, battery + "%", x - 56, 72, 27, Typeface.DEFAULT, 0xFFFFFFFF, Paint.Align.RIGHT);
     }
 
+    private String count() {
+      int here = 0;
+      for (App a : all) if (a.game != null && a.game.here) here++;
+      String s = all.size() + (all.size() == 1 ? say(" trò chơi", " game") : say(" trò chơi", " games"));
+      return here == all.size() ? s : s + say(", trong máy có ", ", ") + here + say("", " on this Portal");
+    }
     private void drawLibrary(Canvas c) {
       c.save(); c.clipRect(0, 170, 1920, tall);
       for (int i = 0; i < all.size(); i++) {
@@ -1145,6 +1234,7 @@ public class Home extends Activity {
         float x = GX + i % COLS * GW, y = GY + i / COLS * GH - scroll;
         if (y > tall || y + GH < 170) continue;
         r.set(x, y, x + GS, y + GS); picture(c, face(a), 30);
+        away(c, a, x, y, GS, 30);
         if (i == libSel) { r.set(x, y, x + GS, y + GS); ring(c, 30); }
         float room = a.game != null ? GS - 4 : a.inside != null ? GS - 46 : GS - 34; // a little smaller before it is cut
         p.setTypeface(Typeface.DEFAULT); p.setTextSize(28);
@@ -1160,7 +1250,7 @@ public class Home extends Activity {
       App first = all.isEmpty() ? null : all.get(0);
       text(c, "‹  " + (folder == null ? say("Thư viện", "Library") : first != null && first.game != null ? first.game.sys.name : say("Ứng dụng", "Apps")), GX - 4, 92, 46, light, 0xFFFFFFFF, Paint.Align.LEFT);
       if (folder == null && haveGames()) text(c, say("Chọn một máy để xem trò chơi.", "Choose a console to see its games."), GX, 144, 27, Typeface.DEFAULT, 0xA6FFFFFF, Paint.Align.LEFT);
-      else if (first != null && first.game != null) text(c, all.size() + (all.size() == 1 ? say(" trò chơi", " game") : say(" trò chơi", " games")) + say(". Bấm Options để ghim hoặc chọn ảnh bìa.", ". Press Options on one to pin it or choose its picture."), GX, 144, 27, Typeface.DEFAULT, 0xA6FFFFFF, Paint.Align.LEFT);
+      else if (first != null && first.game != null) text(c, count() + "   ·   " + say("còn trống ", "") + Games.size(free) + say("", " free") + "   ·   " + say("Options: ghim, ảnh bìa", "Options: pin, picture"), GX, 144, 27, Typeface.DEFAULT, 0xA6FFFFFF, Paint.Align.LEFT);
       else text(c, all.size() + say(" app. Giữ vào app hoặc bấm Options để chọn nơi hiện. Hình ngôi nhà: đang hiện ở màn chính.", " apps. Hold an app or press Options to choose where it shows. A house: on the home screen."), GX, 144, 27, Typeface.DEFAULT, 0xA6FFFFFF, Paint.Align.LEFT);
       text(c, clock(), 1838, 74, 37, light, 0xFFFFFFFF, Paint.Align.RIGHT);
     }
