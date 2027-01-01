@@ -3,6 +3,7 @@
 
   play-notes.py sheet              prints the sheet
   play-notes.py send notes.json    {"by": "...", "hello": "...", "games": {"<key from the sheet>": "a tip"}}
+  play-notes.py notes              prints the words that are there now
   play-notes.py new                says "new" when something was played since the last notes, else "same"
 
 Both go through the player's own script at Google (see docs/drive-saves.gs). Its address is the line with script.google.com in drive.txt;
@@ -45,6 +46,7 @@ def main():
     if sheet is None: sys.exit("no sheet yet: open the launcher once with Wi-Fi")
     sum_ = hashlib.md5(sheet.encode()).hexdigest()
     if what == "sheet": print(sheet, end="")
+    elif what == "notes": print(get(t, WORDS) or "{}")
     elif what == "new":
         old = get(t, WORDS)
         print("same" if old and json.loads(old).get("sheet") == sum_ else "new")
