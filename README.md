@@ -115,6 +115,8 @@ The launcher looks for new games when you come back to it and when you open the 
 
 A game that is only in Google Drive has a cloud on it. Press it and it downloads, then opens. 500 MB always stay free: when there is less, the games that came from Google Drive and were not played for the longest time leave the Portal again. Pinned games and games you copied yourself stay, and so do all saves.
 
+**More room.** The Portal has a part of its storage that nothing uses, and [Q-HEN can turn it into a folder](https://github.com/TheOfficialFloW/Q-HEN#extra-storage-partition-sdcardextra) `Extra` of about 2.3 GB. Once that is done, make a folder `ROMs` in it: games are looked for there too, and downloads go there first. Saves stay where they are.
+
 **Your own clips.** Put short videos in a folder `video` (`video/gba/Name of the game.mp4`). They are streamed when you stay on a game and never kept on the Portal. Without one, the title and a scene from the free collection are shown.
 
 **Your own covers.** Put pictures in a folder `art` beside the others, named like the games (`art/gba/Name of the game.png`), or right beside a game. Each is fetched when its game comes on the screen. A game without one gets its cover from the free collection. Only the covers of the games on your home screen, and the ones you chose on the Portal, stay there; the others go again after three days, or sooner when room is short.

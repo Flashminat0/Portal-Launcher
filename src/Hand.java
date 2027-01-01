@@ -14,8 +14,10 @@ public class Hand extends ContentProvider {
 
   private File file(Uri u) throws FileNotFoundException {
     try {
-      File root = Games.root().getCanonicalFile(), f = new File(root, u.getLastPathSegment()).getCanonicalFile();
-      if (f.getPath().startsWith(root.getPath() + "/") && f.isFile()) return f;
+      for (File r : Games.roots()) {
+        File root = r.getCanonicalFile(), f = new File(root, u.getLastPathSegment()).getCanonicalFile();
+        if (f.getPath().startsWith(root.getPath() + "/") && f.isFile()) return f;
+      }
     } catch (IOException | RuntimeException e) { /* said below */ }
     throw new FileNotFoundException(String.valueOf(u));
   }

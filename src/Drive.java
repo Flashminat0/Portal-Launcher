@@ -229,14 +229,16 @@ final class Drive {
     net.execute(() -> {
       if (!waiting.remove(key) || stopped.remove(key)) return;
       got = 0; all = 0; now = key;
-      File to = g.file, part = new File(to.getParentFile(), "." + g.id + ".part");
       String why = null; boolean done = false;
       try {
-        to.getParentFile().mkdirs();
         long size = Cloud.size(g.id);
-        got = part.length(); all = size;
+        File to = null, part = null;
+        for (File r : Games.roots()) { File p = new File(new File(r, g.path).getParentFile(), "." + g.id + ".part"); if (p.length() > 0) { to = new File(r, g.path); part = p; } } // begun before
+        got = part == null ? 0 : part.length(); all = size;
         ui.post(told::moved);
-        room(size - Math.min(size, part.length()), g, part);
+        File in = place(size - Math.min(size, got), g, part, to == null ? null : part.getPath().startsWith(Games.root().getPath() + "/") ? Games.root() : Games.extra());
+        to = new File(in, g.path); part = new File(to.getParentFile(), "." + g.id + ".part");
+        to.getParentFile().mkdirs();
         long[] drawn = {0};
         done = Cloud.fetch(g.id, part, size, n -> {
           got = n;
@@ -244,7 +246,7 @@ final class Drive {
           if (t - drawn[0] > 200) { drawn[0] = t; ui.post(told::moved); }
           return !stopped.contains(key);
         });
-        if (!done) part.delete();
+        if (!done) Cloud.drop(part);
         else if (!part.renameTo(to)) throw new IOException("could not keep it");
         else brought.edit().putLong(g.path, System.currentTimeMillis()).apply();
       }
@@ -261,16 +263,53 @@ final class Drive {
   static long free() { try { return new StatFs(Environment.getExternalStorageDirectory().getPath()).getAvailableBytes(); } catch (IllegalArgumentException e) { return 0; } }
   private static final class NoRoom extends IOException { final long more; NoRoom(long more) { this.more = more; } }
 
-  /** Makes room for so many bytes: first what broken downloads left, then games. Nothing goes that is not still in the folder, was pinned, or was played last. */
-  private void room(long need, Games.Game forThis, File part) throws NoRoom {
-    if (free() >= need + SPARE) return;
-    told.tight();
-    if (free() >= need + SPARE) return;
-    for (Games.Sys s : Games.ALL) for (String d : s.dirs) {
-      File[] left = new File(Games.root(), d).listFiles((in, n) -> n.startsWith(".") && n.endsWith(".part"));
-      if (left != null) for (File f : left) if (!f.equals(part)) f.delete();
+  /** How much fits in the second place. Android answers that with the room of the first, so it is found out by setting room aside. */
+  private static long free(File extra) {
+    File f = new File(extra, ".room");
+    long n = 0;
+    try (RandomAccessFile r = new RandomAccessFile(f, "rw")) {
+      for (long s = 1L << 30; s >= 1 << 22; s >>= 1) try { while (n < 1L << 40) { android.system.Os.posix_fallocate(r.getFD(), n, s); n += s; } } catch (android.system.ErrnoException e) { /* less, then */ }
+    } catch (IOException e) { android.util.Log.w("Drive", "extra", e); }
+    Cloud.drop(f);
+    return Math.max(0, n - (16 << 20)); // for its own bookkeeping
+  }
+
+  /** Where so many bytes go: the second place when there is one, else the first; begun is the one that has a part of it. When neither has the
+   *  room, first what broken downloads left goes, then games. Nothing goes that is not still in the folder, was pinned, or was played last. */
+  private File place(long need, Games.Game g, File part, File begun) throws NoRoom {
+    File one = Games.root(), two = Games.extra();
+    if (begun != null) { if (begun.equals(one)) two = null; else one = null; }
+    if (two != null && free(two) >= need) return two;
+    if (one != null) {
+      if (free() >= need + SPARE) return one;
+      told.tight();
+      if (free() >= need + SPARE) return one;
     }
-    long free = free(), latest = 0;
+    for (File r : Games.roots()) for (Games.Sys s : Games.ALL) for (String d : s.dirs) {
+      File[] left = new File(r, d).listFiles((in, n) -> n.startsWith(".") && n.endsWith(".part"));
+      if (left != null) for (File f : left) if (!f.equals(part)) Cloud.drop(f);
+    }
+    long a = one == null ? 0 : free(), b = two == null ? 0 : free(two);
+    List<Cloud.Old> inOne = one == null ? null : Cloud.clear(a, need, SPARE, can(one, g)), inTwo = two == null ? null : Cloud.clear(b, need, 0, can(two, g));
+    if (inOne == null && inTwo == null) {
+      long more = Long.MAX_VALUE;
+      if (one != null) { for (Cloud.Old o : can(one, g)) a += o.size; more = need + SPARE - a; }
+      if (two != null) { for (Cloud.Old o : can(two, g)) b += o.size; more = Math.min(more, need - b); }
+      throw new NoRoom(more);
+    }
+    boolean second = inOne == null || inTwo != null && latest(inTwo) <= latest(inOne); // where what goes was unplayed the longest
+    for (Cloud.Old o : second ? inTwo : inOne) {
+      if (!Cloud.drop(new File(second ? two : one, o.path))) continue;
+      brought.edit().remove(o.path).apply();
+      String title = Match.title(new File(o.path).getName());
+      ui.post(() -> told.cleared(title));
+    }
+    return second ? two : one;
+  }
+  private static long latest(List<Cloud.Old> l) { long t = 0; for (Cloud.Old o : l) t = Math.max(t, o.last); return t; }
+  /** The games in one of the places that may go. */
+  private List<Cloud.Old> can(File root, Games.Game forThis) {
+    long latest = 0;
     Map<String, Long> there = new HashMap<>();
     for (Row r : rows()) there.put(r.path, r.size);
     String last = null;
@@ -278,21 +317,14 @@ final class Drive {
     List<Cloud.Old> can = new ArrayList<>();
     for (Map.Entry<String, ?> e : brought.getAll().entrySet()) {
       String path = e.getKey();
-      File f = new File(Games.root(), path);
+      File f = new File(root, path);
       if (path.equals(forThis.path) || path.equals(last) || pins.contains("game:" + path) || !f.isFile() || there.getOrDefault(path, -1L) != f.length()) continue;
       can.add(new Cloud.Old(path, f.length(), Math.max((Long) e.getValue(), used.getLong("game:" + path, 0))));
     }
-    List<Cloud.Old> go = Cloud.clear(free, need, SPARE, can);
-    if (go == null) { for (Cloud.Old o : can) free += o.size; throw new NoRoom(need + SPARE - free); }
-    for (Cloud.Old o : go) {
-      if (!new File(Games.root(), o.path).delete()) continue;
-      brought.edit().remove(o.path).apply();
-      String title = Match.title(new File(o.path).getName());
-      ui.post(() -> told.cleared(title));
-    }
+    return can;
   }
 
   /** Whether a game can leave the Portal and come again. */
   boolean canLeave(Games.Game g) { return g.here && g.id != null && brought.contains(g.path); }
-  void leave(Games.Game g) { if (canLeave(g) && g.file.delete()) brought.edit().remove(g.path).apply(); told.listed(); }
+  void leave(Games.Game g) { if (canLeave(g) && Cloud.drop(g.file)) brought.edit().remove(g.path).apply(); told.listed(); }
 }

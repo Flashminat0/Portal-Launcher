@@ -33,13 +33,21 @@ final class Games {
   }
 
   static File root() { return new File(Environment.getExternalStorageDirectory(), "ROMs"); }
+  /** A second place for games, or null: ROMs in Extra, the storage Q-HEN can add. That folder is only there while the storage is, so nothing
+   *  is put in the empty stand-in Android has without it. */
+  static File extra() { File f = new File(Environment.getExternalStorageDirectory(), "Extra/ROMs"); return f.isDirectory() ? f : null; }
+  static List<File> roots() { File e = extra(); return e == null ? Collections.singletonList(root()) : Arrays.asList(root(), e); }
+  /** Where a game is, in either place; else where it would be. */
+  static File at(String path) { for (File r : roots()) { File f = new File(r, path); if (f.isFile() && f.length() > 0) return f; } return new File(root(), path); }
   /** Files that are not pictures or music are only seen with Android's "All files access". */
   static boolean allowed() { return Environment.isExternalStorageManager(); }
 
   /** Not on the main thread. */
   static List<Game> scan() {
     List<Game> out = new ArrayList<>();
-    if (allowed()) for (Sys s : ALL) for (int i = 0; i < s.dirs.length; i++) walk(new File(root(), s.dirs[i]), s.dirs[i], s, s.art[i], 0, out);
+    if (allowed()) for (File r : roots()) for (Sys s : ALL) for (int i = 0; i < s.dirs.length; i++) walk(new File(r, s.dirs[i]), s.dirs[i], s, s.art[i], 0, out);
+    Set<String> had = new HashSet<>();
+    out.removeIf(g -> !had.add(g.path)); // in both places: once
     return out;
   }
   private static void walk(File at, String path, Sys s, String art, int deep, List<Game> out) {
@@ -56,7 +64,7 @@ final class Games {
   /** A game that is only in Google Drive, with the place it will have here. */
   static Game far(String path, String id, long size) {
     for (Sys s : ALL) for (int i = 0; i < s.dirs.length; i++) if (path.startsWith(s.dirs[i] + "/")) {
-      Game g = new Game(s, path, new File(root(), path), art(path, s.art[i]), size, false);
+      Game g = new Game(s, path, at(path), art(path, s.art[i]), size, false);
       g.id = id;
       return g;
     }

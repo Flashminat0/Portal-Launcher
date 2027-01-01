@@ -173,7 +173,7 @@ final class Covers {
     if (in == null) return;
     List<Cloud.Old> l = new ArrayList<>();
     for (File f : in) if (!stay.contains(f.getName()) && !chosen.contains(f.getName())) l.add(new Cloud.Old(f.getName(), f.length(), f.lastModified()));
-    for (Cloud.Old o : Cloud.stale(l, since, most)) new File(dir, o.path).delete();
+    for (Cloud.Old o : Cloud.stale(l, since, most)) Cloud.drop(new File(dir, o.path));
   }
 
   /** The pictures in Google Drive are others now: each is looked at once more when it is next on the screen. */

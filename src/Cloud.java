@@ -95,6 +95,13 @@ final class Cloud {
     } finally { c.disconnect(); }
   }
 
+  /** Deletes a file so that its room is free at once. Android on the Portal keeps the room of a file that an app has opened until the next
+   *  restart, even when the file is gone; so it is emptied first. */
+  static boolean drop(File f) {
+    if (!f.isFile()) return false;
+    try { new FileOutputStream(f).close(); } catch (IOException e) { /* then it only goes */ }
+    return f.delete();
+  }
   /** Told how far a download is; false stops it. */
   interface Watch { boolean go(long got); }
   /** Brings a file in, going on where an earlier try ended. True when it is all there, false when it was stopped. */
@@ -113,11 +120,11 @@ final class Cloud {
   }
   private static boolean once(String id, File part, long size, Watch w) throws IOException {
     long have = part.length();
-    if (have > size) { if (!part.delete()) throw new IOException("cannot start again"); have = 0; }
+    if (have > size) { if (!drop(part)) throw new IOException("cannot start again"); have = 0; }
     if (have == size && size > 0) return true;
     HttpURLConnection c = file(id, "bytes=" + have + "-");
     try {
-      if (whole(c) != size) { part.delete(); throw new FileNotFoundException("it changed in Google Drive"); }
+      if (whole(c) != size) { drop(part); throw new FileNotFoundException("it changed in Google Drive"); }
       if (c.getResponseCode() == 200) have = 0;
       try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(part, have > 0)) {
         byte[] b = new byte[1 << 17]; int n;
