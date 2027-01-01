@@ -30,89 +30,38 @@ It runs on a Portal with Android, through [Q-HEN](https://github.com/TheOfficial
 
 **And** a keyboard for the controller, play time for every game with what its save says, a welcome screen that takes you back into your game, and quick controls.
 
-The whole app is about 240 KB. It has no ads, no account and no tracking.
+The whole app is about 240 KB, in English. It has no ads, no account and no tracking.
 
 ## Install
 
-There is no ready-made package here yet, so you build it. You need a JDK (11 or later), the Android build-tools 36.0.0 and the platform `android-35`. There is no Gradle and no library.
+You need a PlayStation Portal that already runs Android.
 
-```bash
-export ANDROID_HOME=/path/to/android-sdk JAVA_HOME=/path/to/jdk
-APP_ID=my.own.launcher APP_NAME="Portal Games" ./build.sh
-```
-
-Copy `out/portal-home.apk` to the Portal and open it, or give `build.sh` the serial of a connected Portal. Then choose it under **Settings > Apps > Default apps > Home app**. To go back, choose the old one in the same place.
-
-Set `KEYSTORE` and `KEYSTORE_PASS` to sign with a key of your own. Keep that key: an update only installs over a version signed with the same one.
-
-## Your games
-
-1. Install [RetroArch](https://www.retroarch.com), and [PPSSPP](https://www.ppsspp.org) for PSP.
-2. In RetroArch, download the core for each console you have games for.
-3. Put your own games in these folders, on the Portal or in Google Drive.
+1. On the Portal, open the [releases page](https://github.com/Flashminat0/Portal-Launcher/releases) and download `Portal-Games.apk`.
+2. Open it and install. Android may ask you to allow installs from your browser.
+3. Go to **Settings > Apps > Default apps > Home app** and choose **Portal Games**.
 4. On the home screen, press **Show my games** and allow access to files.
 
-| Console | Folder | Files | Core |
-| :--- | :--- | :--- | :--- |
-| Game Boy | `gb` | .gb .zip .7z | Gambatte |
-| Game Boy Color | `gbc` | .gbc .gb .zip .7z | Gambatte |
-| Game Boy Advance | `gba` | .gba .zip .7z | mGBA |
-| Nintendo DS | `nds` | .nds .zip .7z | melonDS DS |
-| Nintendo 3DS | `n3ds` | .3ds .cci .cxi .3dsx | Azahar |
-| NES | `nes` | .nes .fds .zip .7z | FCEUmm |
-| Super Nintendo | `snes` | .sfc .smc .zip .7z | Snes9x |
-| Nintendo 64 | `n64` | .z64 .n64 .v64 .zip .7z | Mupen64Plus-Next GLES3 |
-| Virtual Boy | `virtualboy` | .vb .zip .7z | Beetle VB |
-| Pokémon Mini | `pokemini` | .min .zip .7z | PokeMini |
-| PSP | `psp` | .iso .cso .chd .pbp | PPSSPP, no core |
+To go back, choose the old home app in the same place.
 
-On the Portal the folders go in `ROMs`. No games come with this app, and it does not help you find any.
+## Set it up
 
-## Google Drive
+**[The setup guide](docs/SETUP.md)** goes through everything step by step:
 
-1. Make a folder in Google Drive with the folders from the table inside, and put your games there.
-2. Share it as **Anyone with the link**, **Viewer**. Keep the link to yourself: whoever has it can see everything in the folder.
-3. On the Portal, make a text file `ROMs/drive.txt` with the link in it.
+| | What you get | Needed? |
+| :--- | :--- | :--- |
+| [RetroArch](docs/SETUP.md#2-set-up-retroarch) | The cores to download, and the settings that hide its touch buttons | Yes |
+| [Google Drive](docs/SETUP.md#3-connect-google-drive) | Games that come down when you play them | For games in Drive |
+| [Saves in Google Drive](docs/SETUP.md#4-keep-your-saves-in-google-drive) | Your progress kept in both places | Optional |
+| [Ratings](docs/SETUP.md#5-ratings-and-descriptions) | Stars, critics' scores and descriptions | Optional |
+| [Covers and clips](docs/SETUP.md#6-your-own-covers-and-clips) | Your own pictures and videos | Optional |
+| [ROM hacks](docs/SETUP.md#7-covers-for-rom-hacks) | Covers and descriptions for hacks | Optional |
+| [More room](docs/SETUP.md#9-more-room-for-games) | About 2.3 GB more on the Portal | Optional |
+| [Controller light](docs/SETUP.md#10-controller-light) | A light that follows your games | Optional |
+| [Something does not work](docs/SETUP.md#12-if-something-does-not-work) | What each message means | |
 
-A cloud on a cover means the game is only in Drive. Press it and it downloads, then opens. 500 MB always stay free. Favorites and games you copied over yourself never leave.
+**Google Drive in short:** make a folder with a folder for each console inside (`gb`, `gbc`, `gba`, `nds` and so on), put your games there, share it as **Anyone with the link**, and put that link in a text file `ROMs/drive.txt` on the Portal. Then press Square.
 
-The launcher looks for new games when you come back to it, when you open **Games**, and every ten minutes. Press Square to look at once.
-
-**Saves.** A shared link cannot write, so saves need a small script in your own Google account. [docs/drive-saves.gs](docs/drive-saves.gs) explains it in a few steps.
-
-**More room.** Q-HEN can turn an unused part of the Portal's storage into a folder [`Extra`](https://github.com/TheOfficialFloW/Q-HEN#extra-storage-partition-sdcardextra) of about 2.3 GB. Make a folder `ROMs` in it and downloads go there first.
-
-### Extras you can add to the same folder
-
-| Folder | What it does |
-| :--- | :--- |
-| `art/gba/Name of the game.png` | Your own cover for a game |
-| `video/gba/Name of the game.mp4` | A clip that plays behind the page. It is streamed and never kept |
-| `ratings/gba.tsv` | Ratings for a console: name, stars out of 5, votes, year and kind, with a tab between them |
-| `ratings/hacks.tsv` | Your list of ROM hacks, see below |
-
-**Ratings.** With a free key from [RAWG](https://rawg.io/apidocs), games show critics' scores, stars and a description. Put `rawg=` and the key on a line of its own in `drive.txt`. RAWG knows little about old consoles, so [tools/launchbox-ratings.py](tools/launchbox-ratings.py) makes the lists for `ratings` from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com).
-
-<details>
-<summary><b>The list of ROM hacks</b></summary>
-
-One line for each hack in `ratings/hacks.tsv`, with a tab between:
-
-1. its names, with `;` between them
-2. its console: `gba`, `gbc` or `nds`
-3. who made it
-4. the year
-5. `Beginner`, `Normal` or `Hard`
-6. the number of the pack with its pictures
-7. where its cover begins in the pack, and how many bytes it has
-8. the same for its scenes, and how many scenes there are
-9. a few words about it
-
-A pack is one large file with the pictures one after the other. Name each pack once at the top: `#pack`, its number, and its id in Google Drive. The scenes of a hack are one picture, one scene under the other. A hack you add later is found by its name.
-
-</details>
-
-Covers and scenes come from the free collection of [libretro](https://thumbnails.libretro.com). What has been fetched once stays and is not asked for again. **Refresh artwork** in a game's Options gets it anew.
+It plays Game Boy, Game Boy Color, Game Boy Advance, DS, 3DS, NES, Super Nintendo, Nintendo 64, Virtual Boy and Pokémon Mini through [RetroArch](https://www.retroarch.com), and PSP through [PPSSPP](https://www.ppsspp.org). No games come with this app, and it does not help you find any.
 
 ## Controller light
 
@@ -122,15 +71,7 @@ Open the quick controls and press **Light**.
 - **RGB** goes through all colors, as slowly or as fast as you like.
 - **One color** has a palette and a slider for any color.
 
-Android lets no app change this light, so it needs your permission once. Here is exactly what happens:
-
-1. Turn on USB or wireless debugging over TCP (`adb tcpip 5555`) in Android.
-2. Choose one of the three. The launcher connects to the Portal's own debugging port, and Android asks you whether to allow it.
-3. For a moment it uses administrator rights to start one small helper, then gives them back.
-
-The helper listens only to this app and can only set the light. In the same moment the launcher makes the `Extra` storage visible again if a restart hid it. The helper is gone after a restart, and the launcher starts it again. To take the permission back, choose **Revoke USB debugging authorizations** in Android's developer options.
-
-An open debugging port is a risk on a network you do not trust. Without the permission everything else still works.
+Android lets no app change this light, so it needs your permission once, and it uses administrator rights for a moment to start a small helper that can only set the light. [The guide](docs/SETUP.md#10-controller-light) says exactly what happens and how to undo it. Without it everything else still works.
 
 ## Buttons
 
@@ -176,19 +117,31 @@ Turn it on once: quick controls, **Controller keyboard**, switch on **Portal Key
 | All files | To see your games and saves | When you press **Show my games** |
 | Accessibility | To notice the PS button being held. Nothing on the screen is read | When you turn on **Hold PS for home** |
 | Change system settings | Brightness | When you press it |
+| Install apps | To update itself. Android asks again each time | When you press **Update** |
 | Device admin | To turn the screen off. Locking is the only right it asks for | When you press it |
 | Debugging port | The controller's light | When you choose a light |
 
-It talks to Google Drive (your folder and your script), libretro (covers), and RAWG (a game's name and console, with your key). Your play time and the names in your saves stay on the Portal, unless you set up the saves' script: then a list of what you played is kept next to your saves in Drive.
+It talks to Google Drive (your folder and your script), libretro (covers), and RAWG (a game's name and console, with your key). Once a day it asks GitHub whether there is a newer version, which you can turn off in **Updates & about**. Nothing is downloaded before you press it. Your play time and the names in your saves stay on the Portal, unless you set up the saves' script: then a list of what you played is kept next to your saves in Drive.
 
 ## Good to know
 
 - Tested on one PlayStation Portal with Q-HEN and Android 15. It needs Android 11 or later.
 - RetroArch uses the PS button for its own menu. Turn on **Hold PS for home** and a long press always brings you back.
 - Nothing is saved for you inside a game. Save in the game itself before you leave it for good.
-- Consoles that have been tried: Game Boy, Game Boy Advance and DS. The others should work the same way.
+- Consoles that have been tried: Game Boy, Game Boy Color, Game Boy Advance and DS. The others should work the same way.
 
-## How it is built
+## Build it yourself
+
+You need a Mac, a JDK (11 or later), the Android build-tools 36.0.0 and the platform `android-35`. There is no Gradle and no library.
+
+```bash
+export ANDROID_HOME=/path/to/android-sdk JAVA_HOME=/path/to/jdk
+APP_ID=my.own.launcher ./build.sh
+```
+
+That makes `out/portal-home.apk`, which installs beside the one from the releases page. The first build makes a key, `debug.keystore`, or set `KEYSTORE` and `KEYSTORE_PASS` to use your own. Keep that key: an update only installs over a version signed with the same one.
+
+## How it is made
 
 Plain Java and Android's own drawing, in one view. If you want to change something, start here:
 

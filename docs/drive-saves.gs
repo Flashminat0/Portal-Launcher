@@ -1,7 +1,5 @@
-// Keeps the saves of Portal Launcher in the folder "saves" of your shared ROMs folder.
-// It runs in your own Google account and touches nothing outside that one folder.
-// Put in your folder's id and a long secret word of your own, then: Deploy > New deployment > Web app,
-// Execute as: Me, Who has access: Anyone. Put the address it gives, with ?k=<the secret>, on the second line of ROMs/drive.txt.
+// Keeps the saves of Portal Games in the folder "saves" of your shared games folder.
+// It runs in your own Google account and touches nothing outside that one folder. SETUP.md, step 4, says how to put it online.
 const ROMS = 'FOLDER_ID';
 const SECRET = 'SECRET_WORD';
 

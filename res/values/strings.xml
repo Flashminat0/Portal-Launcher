@@ -1,4 +1,4 @@
-<resources><string name="app">Portal Launcher</string><string name="quiet">Do not open an app</string>  <string name="keys">Portal Keyboard</string>
+<resources><string name="app">Portal Games</string><string name="quiet">Do not open an app</string>  <string name="keys">Portal Keyboard</string>
   <string name="hold">Hold PS for home</string>
   <string name="hold_what">Holding the PS button goes to the home screen from any app. Only the PS button is looked at; nothing on the screen is read.</string>
 </resources>

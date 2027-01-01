@@ -11,14 +11,14 @@ import org.json.*;
  *  while the home screen is open, which the player can turn off; that only asks, nothing is downloaded by itself.
  *  Android asks before it installs and refuses a package that is not signed with the same key. */
 final class Updater {
-  private static final String LATEST = "https://api.github.com/repos/kyozxx/Portal-Launcher/releases/latest", DONE = "com.kyozx.portalhome.INSTALLED";
+  private static final String LATEST = "https://api.github.com/repos/Flashminat0/Portal-Launcher/releases/latest", DONE = "com.kyozx.portalhome.INSTALLED";
   private final Home home;
   private String url, found;
   private boolean busy;
   String label = start();
   Updater(Home h) { home = h; }
-  /** A build under another name has its own code: the original's releases would undo it. */
-  private boolean original() { return home.getPackageName().equals("com.kyozx.portalhome"); }
+  /** A build under another name has its own code: these releases would undo it. */
+  private boolean original() { return home.getPackageName().equals("com.portalgames.home"); }
 
   private static String start() { return "Check for updates"; }
   void reset() {
@@ -71,9 +71,9 @@ final class Updater {
     try (InputStream in = open(LATEST).getInputStream()) {
       ByteArrayOutputStream o = new ByteArrayOutputStream(); copy(in, o, 0);
       JSONObject j = new JSONObject(o.toString("UTF-8"));
-      tag = j.getString("tag_name").replaceFirst("^v", "");
+      tag = j.getString("tag_name").replaceFirst("^\\D*", "");
       JSONArray a = j.getJSONArray("assets");
-      for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("name").equals("Portal-Launcher.apk")) apk = a.getJSONObject(i).getString("browser_download_url");
+      for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("name").equals("Portal-Games.apk")) apk = a.getJSONObject(i).getString("browser_download_url");
     }
     if (apk == null || !newer(tag, home.version())) return null;
     kept().edit().putString("newest", tag).putString("url", apk).apply();
