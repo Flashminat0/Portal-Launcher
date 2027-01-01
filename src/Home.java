@@ -93,7 +93,7 @@ public class Home extends Activity {
     covers = new Covers(this, drive::picture, () -> shelf.pictures());
     welcome = new Welcome(this, covers, new Silk());
     shelf = new Shelf(this);
-    ratings = new Ratings(this, () -> shelf.rated());
+    ratings = new Ratings(this, drive::ratings, () -> shelf.invalidate(), () -> shelf.refresh());
     TextureView clip = new TextureView(this);
     film = new Film(clip, covers, drive, feel, () -> shelf.invalidate());
     android.widget.FrameLayout root = new android.widget.FrameLayout(this);
@@ -290,6 +290,7 @@ public class Home extends Activity {
     }).start();
   }
 
+  private void rate() { List<Games.Game> l = new ArrayList<>(); for (App a : games) if (a.game != null) l.add(a.game); ratings.all(l); }
   private int finds;
   /** Looks through the games' folders, off the main thread; what was there keeps its tile. */
   private void findGames() {
@@ -315,6 +316,7 @@ public class Home extends Activity {
         free = room;
         ratings.key(rawg);
         sort();
+        rate();
         tidy();
         quick.drive = drive.linked(); quick.look();
         drive.look(60_000, false);
@@ -331,7 +333,7 @@ public class Home extends Activity {
       if (fresh > 0) shelf.notice("Google Drive", fresh + say(" trò chơi mới", fresh == 1 ? " new game" : " new games"), Shelf.NOTE_GAME);
       else if (asked) shelf.notice("Google Drive", reached ? say("Không có gì mới", "Nothing new, all up to date") : say("Không kết nối được", "Could not reach it, check the Wi-Fi"), Shelf.NOTE_GAME);
     }
-    @Override public void pictured() { covers.anew(); }
+    @Override public void pictured() { covers.anew(); rate(); }
     @Override public void tight() { covers.lighten(); }
     @Override public void moved() { shelf.setKeepScreenOn(drive.busy()); shelf.invalidate(); } // asleep, the Wi-Fi would go too
     @Override public void came(String key) { came = key; moved(); findGames(); }
@@ -660,7 +662,7 @@ public class Home extends Activity {
       if (all.isEmpty() && libZone == GRID && tabs.size() > 2) libZone = TABS;
     }
     /** One number for the order: the critics' and the players' together; what nobody rated comes last. */
-    private double worth(Games.Game g) { Ratings.Score s = ratings.of(g); return s == null || s.none() ? -1 : s.critics < 0 ? s.stars * 20 : s.votes == 0 ? s.critics : (s.critics + s.stars * 20) / 2; }
+    private double worth(Games.Game g) { Ratings.Score s = ratings.have(g); return s == null || s.none() ? -1 : s.critics < 0 ? s.stars * 20 : s.votes == 0 ? s.critics : (s.critics + s.stars * 20) / 2; }
     private void libTab(String id) {
       feel.play(id.equals(inTab) ? Feel.END : Feel.TAB);
       if (id.equals(inTab)) return;
@@ -1117,7 +1119,6 @@ public class Home extends Activity {
     private long touched = SystemClock.uptimeMillis();
     /** 1 while the player is there; 0 when left alone, or not looked at, and then the background rests. */
     private float calm() { return screen != LOCK && front && SystemClock.uptimeMillis() - touched < 180_000 ? 1 : 0; }
-    void rated() { if (order == 3) refresh(); else invalidate(); }
 
     @Override protected void onDraw(Canvas c) {
       u = getWidth() / 1920f;
@@ -1206,7 +1207,8 @@ public class Home extends Activity {
       if (g == null) return;
       boolean rated = score(c, g, GX, y + 64);
       Ratings.Score s = ratings.of(g);
-      if (s != null && !s.words.isEmpty()) lines(c, s.words, rated ? 600 : GX + 2, y + 54, 24, Typeface.DEFAULT, 0xA6FFFFFF, 880, 2, 34);
+      if (ratings.waitsForWords(g) && (s == null || s.words.isEmpty())) { blank(c, 600, y + 38, 860); blank(c, 600, y + 72, 610); }
+      else if (s != null && !s.words.isEmpty()) lines(c, s.words, rated ? 600 : GX + 2, y + 54, 24, Typeface.DEFAULT, 0xA6FFFFFF, 880, 2, 34);
     }
 
     /** On a game that is not on the Portal: a cloud, or how much of it has come. */
@@ -1471,30 +1473,36 @@ public class Home extends Activity {
         p.setColor(0xFFFFFFFF); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.6f * k); c.drawCircle(x, y, 9.5f * k, p); c.drawLine(x, y, x, y - 6 * k, p); c.drawLine(x, y, x + 4.4f * k, y + 2 * k, p); p.setStyle(Paint.Style.FILL);
       }
     }
-    /** What others think of a game: the critics' number in a ring that fills with it, and the players' stars. False when nothing is known. */
+    /** What others think of a game: the players' stars, and the critics' number in a ring that fills with it. What is still on its way has its place. */
     private boolean score(Canvas c, Games.Game g, float x, float y) {
       if (!ratings.on()) return false;
       Ratings.Score s = ratings.of(g);
-      if (s == null) return false;
-      if (s.none()) { text(c, say("Chưa có đánh giá", "No ratings found"), x, y + 9, 25, Typeface.DEFAULT, 0x80FFFFFF, Paint.Align.LEFT); return true; }
-      if (s.critics >= 0) {
-        int color = s.critics >= 75 ? 0xFF5FD068 : s.critics >= 50 ? 0xFFFFC14D : 0xFFFF6B5E; // as Metacritic paints them
-        r.set(x + 3, y - 35, x + 73, y + 35);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(7); p.setStrokeCap(Paint.Cap.ROUND);
-        p.setColor(0x33FFFFFF); c.drawArc(r, 135, 270, false, p);
-        p.setColor(color); c.drawArc(r, 135, 270 * s.critics / 100f, false, p);
-        p.setStyle(Paint.Style.FILL); p.setStrokeCap(Paint.Cap.BUTT);
-        text(c, String.valueOf(s.critics), x + 38, y + 10, 29, medium, 0xFFFFFFFF, Paint.Align.CENTER);
-        text(c, "META", x + 38, y + 36, 14, medium, 0xB3FFFFFF, Paint.Align.CENTER);
-        x += 98;
-      }
-      if (s.votes > 0) {
+      boolean waits = ratings.waits(g), stars = s != null && s.votes > 0, critics = s != null && s.critics >= 0;
+      if (!waits && !stars && !critics) { if (s == null) return false; text(c, say("Chưa có đánh giá", "No ratings found"), x, y + 9, 25, Typeface.DEFAULT, 0x80FFFFFF, Paint.Align.LEFT); return true; }
+      if (stars) {
         for (int i = 0; i < 5; i++) star(c, x + 17 + i * 37, y - 12, 16, Math.max(0, Math.min(1, s.stars - i)));
         text(c, String.format(Locale.ROOT, "%.1f", s.stars), x + 196, y - 2, 27, medium, 0xFFFFFFFF, Paint.Align.LEFT);
-        text(c, (s.votes >= 1000 ? String.format(Locale.ROOT, "%.1fk", s.votes / 1000f) : s.votes) + (s.other ? say(" trên máy khác  ·  RAWG", " on other consoles  ·  RAWG") : say(" người chơi  ·  RAWG", s.votes == 1 ? " player  ·  RAWG" : " players  ·  RAWG")), x + 2, y + 31, 22, Typeface.DEFAULT, 0x99FFFFFF, Paint.Align.LEFT);
-      } else text(c, s.other ? say("Trên máy khác  ·  RAWG", "On other consoles  ·  RAWG") : "Metacritic  ·  RAWG", x, y + 9, 24, Typeface.DEFAULT, 0x99FFFFFF, Paint.Align.LEFT);
+        text(c, (s.votes >= 1000 ? String.format(Locale.ROOT, "%.1fk", s.votes / 1000f) : s.votes) + (s.other ? say(" trên máy khác", " on other consoles") : say(" người chơi", s.votes == 1 ? " player" : " players")) + "  ·  " + s.by, x + 2, y + 31, 22, Typeface.DEFAULT, 0x99FFFFFF, Paint.Align.LEFT);
+      } else if (waits) { for (int i = 0; i < 5; i++) star(c, x + 17 + i * 37, y - 12, 16, 0); blank(c, x + 2, y + 15, 190); }
+      if (critics) {
+        float at = stars || waits ? x + 362 : x;
+        int color = s.critics >= 75 ? 0xFF5FD068 : s.critics >= 50 ? 0xFFFFC14D : 0xFFFF6B5E; // as Metacritic paints them
+        gauge(c, at, y, 1, 0x33FFFFFF); gauge(c, at, y, s.critics / 100f, color);
+        text(c, String.valueOf(s.critics), at + 38, y + 10, 29, medium, 0xFFFFFFFF, Paint.Align.CENTER);
+        text(c, "META", at + 38, y + 36, 14, medium, 0xB3FFFFFF, Paint.Align.CENTER);
+        if (!stars && !waits) text(c, "Metacritic  ·  RAWG", at + 98, y + 9, 24, Typeface.DEFAULT, 0x99FFFFFF, Paint.Align.LEFT);
+      } else if (waits) gauge(c, x + 362, y, 1, pulse());
       return true;
     }
+    private void gauge(Canvas c, float x, float y, float full, int color) {
+      r.set(x + 3, y - 35, x + 73, y + 35);
+      p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(7); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(color);
+      c.drawArc(r, 135, 270 * full, false, p);
+      p.setStyle(Paint.Style.FILL); p.setStrokeCap(Paint.Cap.BUTT);
+    }
+    /** The place of something that is still coming: a bar that breathes. */
+    private void blank(Canvas c, float x, float y, float wide) { p.setShader(null); p.setColor(pulse()); c.drawRoundRect(x, y, x + wide, y + 18, 9, 9, p); }
+    private int pulse() { return Math.round(30 + 22 * (float) Math.sin(flow * 3.6)) << 24 | 0xFFFFFF; }
     private void star(Canvas c, float x, float y, float big, float full) {
       path.rewind();
       for (int i = 0; i < 10; i++) { double a = -Math.PI / 2 + i * Math.PI / 5; float d = i % 2 == 0 ? big : big * 0.44f, px = x + d * (float) Math.cos(a), py = y + d * (float) Math.sin(a); if (i == 0) path.moveTo(px, py); else path.lineTo(px, py); }

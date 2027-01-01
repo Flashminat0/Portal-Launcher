@@ -106,7 +106,9 @@ Covers come from the free collection of [libretro](https://thumbnails.libretro.c
 
 ### Ratings
 
-With a free key from [RAWG](https://rawg.io/apidocs) a game shows its Metacritic score in a ring and the players' stars. Put `rawg=` and your key on a line of its own in `ROMs/drive.txt`. The kind of game, its year and a few words about it come along. All of it is by [RAWG](https://rawg.io); only a game's name and console go there.
+With a free key from [RAWG](https://rawg.io/apidocs) a game shows its Metacritic score in a ring, the players' stars, its kind, its year and a few words about it. Put `rawg=` and your key on a line of its own in `ROMs/drive.txt`. All of it is by [RAWG](https://rawg.io); only a game's name and console go there.
+
+It knows little of old consoles. You can add lists of your own: a folder `ratings` in your Google Drive folder with `gb.tsv`, `gba.tsv` and so on, each line with a name, the stars of 5, the number of votes, the year and the kind, with a tab between them. Only what they say of your games is kept on the Portal. [tools/launchbox-ratings.py](tools/launchbox-ratings.py) makes them from the `Metadata.zip` of the [LaunchBox Games Database](https://gamesdb.launchbox-app.com).
 
 ### Games in Google Drive
 

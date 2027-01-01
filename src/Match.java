@@ -91,17 +91,28 @@ final class Match {
 
   /** Which of the rated games a file is, or -1. The same words, when somebody rated it; else the best known one that has all its words and
    *  few more, since two versions of a game often share an entry ("FireRed, LeafGreen"). weight: how many rated each. */
-  static int rated(String file, List<String> names, List<Integer> weight) {
-    Set<String> mine = new HashSet<>(words(file));
-    int same = -1, wide = -1;
-    for (int i = 0; i < names.size(); i++) {
-      Set<String> w = new HashSet<>(words(names.get(i)));
-      if (mine.isEmpty() || w.isEmpty() || !numbers(mine).equals(numbers(w))) continue;
-      boolean equal = w.equals(mine) || String.join("", words(names.get(i))).equals(String.join("", words(file)));
-      if (equal) { if (same < 0 || weight.get(i) > weight.get(same)) same = i; }
-      else if (w.containsAll(mine) && w.size() <= mine.size() + 2 && mine.size() > 1) { if (wide < 0 || weight.get(i) > weight.get(wide)) wide = i; }
+  static int rated(String file, List<String> names, List<Integer> weight) { return new Names(names, weight).of(file); }
+  /** Many names taken apart once, for many files. */
+  static final class Names {
+    private final List<Integer> weight;
+    private final List<Set<String>> sets = new ArrayList<>();
+    private final List<String> joined = new ArrayList<>();
+    Names(List<String> names, List<Integer> weight) { this.weight = weight; for (String n : names) { List<String> w = words(n + ".x"); /* the end of "Vol.1" is no file's ending */ sets.add(new HashSet<>(w)); joined.add(String.join("", w)); } }
+    int of(String file) {
+      List<String> one = words(file);
+      Set<String> mine = new HashSet<>(one);
+      if (mine.isEmpty()) return -1;
+      String whole = String.join("", one);
+      int same = -1, wide = -1;
+      for (int i = 0; i < sets.size(); i++) {
+        Set<String> w = sets.get(i);
+        boolean equal = !w.isEmpty() && (w.equals(mine) || joined.get(i).equals(whole));
+        if (!equal && (mine.size() < 2 || w.size() > mine.size() + 2 || !w.containsAll(mine)) || !numbers(mine).equals(numbers(w))) continue;
+        if (equal) { if (same < 0 || weight.get(i) > weight.get(same)) same = i; }
+        else if (wide < 0 || weight.get(i) > weight.get(wide)) wide = i;
+      }
+      return same >= 0 && (weight.get(same) >= 5 || wide < 0 || weight.get(wide) < 5) ? same : wide >= 0 ? wide : same;
     }
-    return same >= 0 && (weight.get(same) >= 5 || wide < 0 || weight.get(wide) < 5) ? same : wide >= 0 ? wide : same;
   }
 
   private static boolean shares(String cover, List<String> words) {

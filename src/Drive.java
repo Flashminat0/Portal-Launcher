@@ -103,6 +103,8 @@ final class Drive {
   }
   /** Where the player's own picture of a game is in the folder, or null. Not on the main thread. */
   String picture(Games.Game g) { return own(g, Match::picture); }
+  /** Where the list of ratings for a console is in the folder, or null. Not on the main thread. */
+  String ratings(String console) { return art().get("ratings/" + console + ".tsv"); }
   /** And a clip of it. */
   String clip(Games.Game g) { return own(g, Match::clip); }
   private String own(Games.Game g, java.util.function.Predicate<String> kind) {
@@ -192,6 +194,7 @@ final class Drive {
     List<Callable<Void>> ways = new ArrayList<>(); // all folders at once: one after the other took ten seconds
     for (Cloud.Item i : top) if (i.folder) for (Games.Sys s : Games.ALL) for (String d : s.dirs) if (d.equalsIgnoreCase(i.name.trim())) ways.add(() -> { walk(i.id, d, s, 0, l, had, art); return null; });
     for (Cloud.Item i : top) if (i.folder && ART.contains(i.name.trim().toLowerCase(Locale.ROOT))) ways.add(() -> { pictures(i.id, "*", 0, art); return null; });
+    for (Cloud.Item i : top) if (i.folder && i.name.trim().equalsIgnoreCase("ratings")) ways.add(() -> { for (Cloud.Item f : Cloud.list(i.id)) if (!f.folder && f.name.toLowerCase(Locale.ROOT).endsWith(".tsv") && f.name.indexOf('\t') < 0) art.put("ratings/" + f.name.toLowerCase(Locale.ROOT), f.id); return null; });
     ExecutorService four = Executors.newFixedThreadPool(8);
     try { for (Future<Void> f : four.invokeAll(ways)) f.get(); }
     catch (InterruptedException | ExecutionException e) { four.shutdownNow(); throw new IOException(e.getCause() != null ? e.getCause() : e); } // not half a list
