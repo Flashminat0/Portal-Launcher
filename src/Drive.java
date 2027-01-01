@@ -152,6 +152,9 @@ final class Drive {
   private List<Row> listing(String id, Map<String, String> seen) throws IOException {
     List<Cloud.Item> top = Cloud.list(id);
     if (top.isEmpty()) throw new IOException("nothing to see: is it shared with anyone with the link?");
+    boolean any = false;
+    for (Cloud.Item i : top) any |= i.folder && sys(i.name) != null;
+    if (!any) for (Cloud.Item i : top) if (i.folder && i.name.trim().equalsIgnoreCase("ROMs")) { top = Cloud.list(i.id); break; } // the whole folder was put inside the shared one
     Map<String, Long> sizes = new ConcurrentHashMap<>();
     for (Row r : rows()) if (r.size > 0) sizes.put(r.id, r.size);
     List<Row> l = new ArrayList<>();
