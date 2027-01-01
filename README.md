@@ -84,7 +84,7 @@ To use the old one again, press Options on the keyboard and choose **Use another
 
 ### Games
 
-1. Install [RetroArch](https://www.retroarch.com) for Game Boy, Game Boy Advance, DS and 3DS, and [PPSSPP](https://www.ppsspp.org) for PSP. In RetroArch, download the cores **Gambatte**, **mGBA**, **melonDS DS** and **Azahar**.
+1. Install [RetroArch](https://www.retroarch.com) for the Nintendo consoles, and [PPSSPP](https://www.ppsspp.org) for PSP. In RetroArch, download the core of each console you have games for: **Gambatte** (Game Boy and Color), **mGBA** (Advance), **melonDS DS**, **Azahar** (3DS), **FCEUmm** (NES), **Snes9x - Current** (Super Nintendo), **Mupen64Plus-Next GLES3** (Nintendo 64), **Beetle VB** (Virtual Boy) and **PokeMini** (Pokémon Mini).
 2. Put your own games in these folders on the Portal:
 
    | Folder | Files |
@@ -93,6 +93,11 @@ To use the old one again, press Options on the keyboard and choose **Use another
    | `ROMs/gba` | .gba .zip .7z |
    | `ROMs/nds` | .nds .zip .7z |
    | `ROMs/n3ds` | .3ds .cci .cxi .3dsx |
+   | `ROMs/nes` | .nes .fds .zip .7z |
+   | `ROMs/snes` | .sfc .smc .zip .7z |
+   | `ROMs/n64` | .z64 .n64 .v64 .zip .7z |
+   | `ROMs/virtualboy` | .vb .zip .7z |
+   | `ROMs/pokemini` | .min .zip .7z |
    | `ROMs/psp` | .iso .cso .chd .pbp |
 
 3. On the home screen, press **Show my games** and allow access to files.
@@ -107,7 +112,7 @@ With a free key from [RAWG](https://rawg.io/apidocs) a game shows its Metacritic
 
 The Portal has little room, so your games can stay in a Google Drive folder and come when you play them.
 
-1. In Google Drive, make a folder with the folders of the table above inside (`gb`, `gba`, `nds`, `n3ds`, `psp`) and put your games there.
+1. In Google Drive, make a folder with the folders of the table above inside (`gb`, `gbc`, `gba` and so on) and put your games there.
 2. Share it: **Anyone with the link**, as **Viewer**. Keep the link to yourself.
 3. Make a text file `ROMs/drive.txt` on the Portal with that link in it.
 

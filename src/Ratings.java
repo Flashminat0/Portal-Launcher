@@ -49,12 +49,13 @@ final class Ratings {
     return s;
   }
   private static int platform(Games.Game g) {
-    switch (g.sys.id) { case "gb": return g.art.endsWith("Color") ? 43 : 26; case "gba": return 24; case "nds": return 9; case "n3ds": return 8; case "psp": return 17; default: return 0; }
+    switch (g.sys.id) { case "gb": return g.art.endsWith("Color") ? 43 : 26; case "gbc": return 43; case "nes": return 49; case "snes": return 79; case "n64": return 83; case "gba": return 24; case "nds": return 9; case "n3ds": return 8; case "psp": return 17; default: return 0; }
   }
   private void ask(Games.Game g, String k) {
     try {
       String words = String.join(" ", Match.words(g.file.getName()));
-      JSONArray a = get("https://api.rawg.io/api/games?key=" + Uri.encode(k) + "&page_size=10&platforms=" + platform(g) + "&search=" + Uri.encode(words));
+      int on = platform(g); // 0 for a console it does not know
+      JSONArray a = on == 0 ? new JSONArray() : get("https://api.rawg.io/api/games?key=" + Uri.encode(k) + "&page_size=10&platforms=" + on + "&search=" + Uri.encode(words));
       int n = pick(g, a, 9999);
       boolean other = n < 0;
       if (other) { a = get("https://api.rawg.io/api/games?key=" + Uri.encode(k) + "&page_size=10&search=" + Uri.encode(words)); n = pick(g, a, until(g)); } // the same game on another console, or one by fans
@@ -85,7 +86,7 @@ final class Ratings {
     int n = Match.rated(g.file.getName(), names, weight);
     return n < 0 ? -1 : at.get(n);
   }
-  private static int until(Games.Game g) { switch (g.sys.id) { case "gb": return 2003; case "gba": return 2008; case "nds": return 2014; case "n3ds": return 2020; default: return 2014; } }
+  private static int until(Games.Game g) { switch (g.sys.id) { case "nes": return 1995; case "virtualboy": return 1996; case "snes": return 1999; case "gb": case "gbc": case "n64": case "pokemini": return 2003; case "gba": return 2008; case "nds": return 2014; case "n3ds": return 2020; default: return 2014; } }
   private static JSONArray get(String from) throws IOException, JSONException { return read(from).getJSONArray("results"); }
   private static JSONObject read(String from) throws IOException, JSONException {
     HttpURLConnection u = (HttpURLConnection) new URL(from).openConnection();

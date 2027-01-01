@@ -37,6 +37,11 @@ final class Covers {
     this.c = c; this.own = own; this.ready = ready;
     dir = new File(c.getFilesDir(), "covers"); dir.mkdirs();
     kept = c.getSharedPreferences("covers", 0);
+    if (kept.getInt("asks", 0) < 2) { // what was noted as missing before the server was asked twice may well be there
+      SharedPreferences.Editor e = kept.edit().putInt("asks", 2);
+      for (Map.Entry<String, ?> x : kept.getAll().entrySet()) if (x.getValue() instanceof Long) e.remove(x.getKey());
+      e.apply();
+    }
   }
 
   /** The square picture of a game: at once the one in memory, else the name, and the cover as soon as it is read. */
@@ -121,11 +126,11 @@ final class Covers {
       }
     });
   }
-  /** The server may remember one spelling of an address as missing, and have the picture under another. */
+  /** The server may remember an address as missing for days although it has the picture. Asked with the day behind it, it looks again. */
   private static byte[] picture(String art, String kind, String name) throws IOException {
-    String at = FROM + Uri.encode(art) + "/Named_" + kind + "/", comma = Uri.encode(name, ","), all = Uri.encode(name);
-    for (String s : new String[] {comma, all, comma.replace("(", "%28").replace(")", "%29"), all.replace("(", "%28").replace(")", "%29")})
-      try { return get(at + s + ".png", 8 << 20); } catch (FileNotFoundException e) { /* the next one */ }
+    String at = FROM + Uri.encode(art) + "/Named_" + kind + "/" + Uri.encode(name, ",") + ".png";
+    for (String s : new String[] {at, at + "?" + System.currentTimeMillis() / DAY})
+      try { return get(s, 8 << 20); } catch (FileNotFoundException e) { /* the next one */ }
     String first = name.replaceAll(" \\(Rev [^)]*\\)", ""); // a later printing looks like the first
     if (!first.equals(name)) return picture(art, kind, first);
     throw new FileNotFoundException(kind + ": " + name);

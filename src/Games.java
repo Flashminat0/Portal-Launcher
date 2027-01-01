@@ -17,10 +17,16 @@ final class Games {
   }
   private static String[] l(String... s) { return s; }
   static final Sys[] ALL = {
-    new Sys("gb", "Game Boy", "Game Boy", "gambatte", 0xFF5B7F2B, l("gb", "gbc"), l("Nintendo - Game Boy", "Nintendo - Game Boy Color"), "gb", "gbc", "zip", "7z"),
+    new Sys("gb", "Game Boy", "GB", "gambatte", 0xFF5B7F2B, l("gb"), l("Nintendo - Game Boy"), "gb", "gbc", "zip", "7z"),
+    new Sys("gbc", "Game Boy Color", "GBC", "gambatte", 0xFF7A3F9E, l("gbc"), l("Nintendo - Game Boy Color"), "gbc", "gb", "zip", "7z"),
     new Sys("gba", "Game Boy Advance", "GBA", "mgba", 0xFF4B3FA8, l("gba"), l("Nintendo - Game Boy Advance"), "gba", "zip", "7z"),
     new Sys("nds", "Nintendo DS", "DS", "melondsds", 0xFF3E6C8F, l("nds"), l("Nintendo - Nintendo DS"), "nds", "zip", "7z"),
     new Sys("n3ds", "Nintendo 3DS", "3DS", "azahar", 0xFFA8323E, l("n3ds", "3ds"), l("Nintendo - Nintendo 3DS", "Nintendo - Nintendo 3DS"), "3ds", "cci", "cxi", "3dsx", "zcci", "zcxi"),
+    new Sys("nes", "Nintendo (NES)", "NES", "fceumm", 0xFF8E3232, l("nes"), l("Nintendo - Nintendo Entertainment System"), "nes", "unf", "unif", "fds", "zip", "7z"),
+    new Sys("snes", "Super Nintendo", "SNES", "snes9x", 0xFF5B4E9E, l("snes"), l("Nintendo - Super Nintendo Entertainment System"), "sfc", "smc", "swc", "fig", "zip", "7z"),
+    new Sys("n64", "Nintendo 64", "N64", "mupen64plus_next_gles3", 0xFF2C7A50, l("n64"), l("Nintendo - Nintendo 64"), "z64", "n64", "v64", "zip", "7z"),
+    new Sys("virtualboy", "Virtual Boy", "VB", "mednafen_vb", 0xFFA0222C, l("virtualboy"), l("Nintendo - Virtual Boy"), "vb", "vboy", "zip", "7z"),
+    new Sys("pokemini", "Pokémon Mini", "Mini", "pokemini", 0xFF35789A, l("pokemini"), l("Nintendo - Pokemon Mini"), "min", "zip", "7z"),
     new Sys("psp", "PSP", "PSP", null, 0xFF2D5FA8, l("psp"), l("Sony - PlayStation Portable"), "iso", "cso", "chd", "pbp"),
   };
 
