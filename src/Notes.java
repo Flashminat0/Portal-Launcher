@@ -49,7 +49,7 @@ final class Notes {
       Games.Game g = game(key);
       if (g == null) continue;
       Progress p = saves.get(key);
-      String save = p == null ? "not looked at" : p.kind == Progress.NONE ? "nothing saved in the game yet" : p.kind == Progress.SOME ? "a save from " + f.format(new Date(p.when)) + ", not read" : "saved as " + p.who + ", " + p.minutes + " min on the game's own clock";
+      String save = p == null ? "not looked at" : p.kind == Progress.NO_FILE ? "no save file" : p.kind == Progress.NONE ? "nothing saved in the game yet" : p.kind == Progress.SOME ? "a save from " + f.format(new Date(p.when)) + ", not read" : "saved as " + p.who + ", " + p.minutes + " min on the game's own clock";
       s.append("game\t").append(key).append('\t').append(g.title).append('\t').append(g.sys.name).append('\t').append(times.of(key) / 1000).append('\t').append(times.days(key)).append('\t')
           .append(f.format(new Date(used.getLong(key, 0)))).append('\t').append(save).append('\t').append(pins.contains(key) ? "favorite " : "").append(later.contains(key) ? "later" : "").append('\n');
     }

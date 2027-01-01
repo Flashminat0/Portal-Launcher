@@ -106,7 +106,7 @@ Covers come from the free collection of [libretro](https://thumbnails.libretro.c
 
 ### Your play time
 
-Press the strip **Your play time** at the end of For you. It opens a page with every game you played, the longest first, and for the one you are at: how long, on how many days, when last, and what its save says. That is that nothing is saved yet, when the save was written, or for the Pokémon games of the Game Boy Advance whose it is and how long the game has counted.
+Press the strip **Your play time** at the end of For you. It opens a page with every game you played, the longest first, and for the one you are at: how long, on how many days, when last, and what its save says. That is that nothing is saved in it yet, when it was written, or for the Pokémon games of the Game Boy Advance whose it is and how long the game has counted.
 
 The page can also have a few words for you and a tip for each game, written by whoever you like. With the saves' script set up, the launcher keeps a sheet of what you played next to the saves in your Google Drive; [tools/play-notes.py](tools/play-notes.py) fetches it on a computer and sends the words back. Without them the page is just the numbers.
 

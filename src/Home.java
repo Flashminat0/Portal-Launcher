@@ -1571,7 +1571,7 @@ public class Home extends Activity {
       y += 118;
       if (gone(a)) { text(c, say("Không còn trong trò chơi của bạn", "No longer in your games"), PX, y, 26, Typeface.DEFAULT, 0x99FFFFFF, Paint.Align.LEFT); y += 72; }
       Progress s = notes.save(a.key);
-      if (s != null) {
+      if (s != null && s.kind != Progress.NO_FILE) {
         fact(c, PX, y, say("Save trong game", "Saved in the game"), s.kind == Progress.NONE ? say("Chưa lưu gì", "Nothing yet") : s.kind == Progress.KNOWN ? s.who + "  ·  " + Times.words(s.minutes * 60_000L) + say(" trong game", " on its own clock")
             : android.text.format.DateUtils.formatDateTime(getContext(), s.when, android.text.format.DateUtils.FORMAT_SHOW_DATE | android.text.format.DateUtils.FORMAT_SHOW_TIME | android.text.format.DateUtils.FORMAT_ABBREV_MONTH));
         y += 118;

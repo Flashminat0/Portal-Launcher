@@ -5,10 +5,10 @@ import java.nio.*;
 import java.nio.file.Files;
 import java.util.*;
 
-/** What a game's save says. Only what is known for sure: that nothing is saved yet, or for the Pokémon games of the Game Boy Advance whose
+/** What a game's save says. Only what is known for sure: that there is none, which some games never have; that nothing is saved in it yet, or for the Pokémon games of the Game Boy Advance whose
  *  it is and how long the game itself has counted. Of any other save, just when it was written. Nothing of Android in here. */
 final class Progress {
-  static final int NONE = 0, SOME = 1, KNOWN = 2;
+  static final int NONE = 0, SOME = 1, KNOWN = 2, NO_FILE = 3;
   final int kind; final long when; final String who; final int minutes;
   private Progress(int kind, long when, String who, int minutes) { this.kind = kind; this.when = when; this.who = who; this.minutes = minutes; }
 
@@ -23,7 +23,7 @@ final class Progress {
     return best;
   }
   static Progress of(File save) {
-    if (save == null) return new Progress(NONE, 0, null, 0);
+    if (save == null) return new Progress(NO_FILE, 0, null, 0);
     try { return of(Files.readAllBytes(save.toPath()), save.lastModified()); } catch (IOException | RuntimeException e) { return new Progress(SOME, save.lastModified(), null, 0); }
   }
   static Progress of(byte[] b, long when) {
