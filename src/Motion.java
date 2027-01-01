@@ -70,12 +70,13 @@ final class Motion {
     final RenderNode node = new RenderNode("layer");
     Layer() { node.setClipToBounds(false); node.setHasOverlappingRendering(false); } // thinner all at once, without a picture of its own in between
     void draw(Canvas c, float tall, boolean anew, Consumer<Canvas> paint) {
-      if (anew || !node.hasDisplayList()) {
-        node.setPosition(0, 0, 1920, Math.round(tall));
-        RecordingCanvas k = node.beginRecording();
-        try { paint.accept(k); } finally { node.endRecording(); }
-      }
+      if (anew || !node.hasDisplayList()) record(tall, paint);
       show(c);
+    }
+    void record(float tall, Consumer<Canvas> paint) {
+      node.setPosition(0, 0, 1920, Math.round(tall));
+      RecordingCanvas k = node.beginRecording();
+      try { paint.accept(k); } finally { node.endRecording(); }
     }
     void show(Canvas c) { if (node.hasDisplayList()) c.drawRenderNode(node); }
     void look(float alpha, float x, float scale) { node.setAlpha(Math.max(0, Math.min(1, alpha))); node.setTranslationX(x); node.setScaleX(scale); node.setScaleY(scale); }

@@ -34,7 +34,7 @@ final class Library extends Page {
   @Override App current() { return inTabs || all.isEmpty() ? null : all.get(sel); }
   @Override App behind() { return all.isEmpty() ? null : all.get(sel); }
   @Override int place() { return sel * 2 + (inTabs ? 1 : 0); }
-  @Override String spoken() { return Home.say("Thư viện", "Library"); }
+  @Override String spoken() { return "Library"; }
   @Override boolean takesMenu() { return true; }
   @Override boolean still() { return super.still() && !inTabs; }
   private boolean consoles() { return games && tabs.size() > 2; }
@@ -66,12 +66,10 @@ final class Library extends Page {
     switch (order) {
       case RECENT: return Comparator.comparingLong((App a) -> -a.used).thenComparing(name);
       case LARGE: return Comparator.comparingLong((App a) -> -a.game.size).thenComparing(name);
-      case RATED: return Comparator.comparingDouble((App a) -> -worth(a.game)).thenComparing(name);
+      case RATED: return Comparator.comparingDouble((App a) -> -h.worth(a.game, 0)).thenComparing(name);
       default: return name;
     }
   }
-  /** One number for the order: the critics' and the players' together; what nobody rated comes last. */
-  private double worth(Games.Game g) { Ratings.Score r = h.ratings.have(g); return r == null || r.none() ? -1 : r.critics < 0 ? r.stars * 20 : r.votes == 0 ? r.critics : (r.critics + r.stars * 20) / 2; }
   /** The list from its start, after what is in it or its order is another. */
   private void again() { all.clear(); sel = 0; scroll.jump(0); fill(); come(); }
   void enter() { inTabs = false; again(); }
@@ -84,8 +82,8 @@ final class Library extends Page {
     wanted = id; kept.edit().putString("tab", id).apply();
     again();
   }
-  static String shows(int i) { return new String[] {Home.say("Tất cả trò chơi", "All games"), Home.say("Trong máy", "On this Portal"), Home.say("Trong Google Drive", "In Google Drive"), Home.say("Yêu thích", "Favorites"), Home.say("Chơi sau", "Play later")}[i]; }
-  static String orders(int i) { return new String[] {Home.say("Tên", "Name"), Home.say("Chơi gần đây", "Last played"), Home.say("Dung lượng", "Size"), Home.say("Đánh giá", "Rating")}[i]; }
+  static String shows(int i) { return new String[] {"All games", "On this Portal", "In Google Drive", "Favorites", "Play later"}[i]; }
+  static String orders(int i) { return new String[] {"Name", "Last played", "Size", "Rating"}[i]; }
   int show() { return show; }
   int order() { return order; }
   /** How many games of this console there would be. */
@@ -142,8 +140,8 @@ final class Library extends Page {
     if (consoles()) tabs(c);
     App a = behind();
     if (a != null) head.draw(c, a.key, a.name, a.game != null ? h.about(a) : "", "", a.game, up());
-    else head.draw(c, "", show == HERE ? Home.say("Chưa có trò chơi nào trong máy", "No games on this Portal yet") : show == LOVED ? Home.say("Chưa có trò chơi yêu thích", "No favorites yet") : show == LATER ? Home.say("Chưa có gì để chơi sau", "Nothing for later yet") : Home.say("Chưa có gì ở đây", "Nothing here yet"),
-        games && show != ALL ? Home.say("Bấm Options để xem trò chơi khác.", "Press Options to see other games.") : "", "", null, up());
+    else head.draw(c, "", show == HERE ? "No games on this Portal yet" : show == LOVED ? "No favorites yet" : show == LATER ? "Nothing for later yet" : "Nothing here yet",
+        games && show != ALL ? "Press Options to see other games." : "", "", null, up());
     if (!held) scroll.go(Math.max(0, Math.min(end(), (sel / COLS) * H - H * 0.5f)));
     lit.go(s.bar || inTabs ? 0 : 1);
     c.save(); c.clipRect(0, CLIP - gridUp(), 1920, s.tall);
@@ -193,6 +191,6 @@ final class Library extends Page {
   }
   private static String name(String id) {
     for (Games.Sys y : Games.ALL) if (y.id.equals(id)) return y.brief;
-    return Home.say("Tất cả", "All");
+    return "All";
   }
 }

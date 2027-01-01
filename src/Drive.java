@@ -260,10 +260,10 @@ final class Drive {
         else if (!part.renameTo(to)) throw new IOException("could not keep it");
         else brought.edit().putLong(g.path, System.currentTimeMillis()).apply();
       }
-      catch (NoRoom e) { why = Home.say("Thiếu chỗ trống: cần thêm ", "Not enough space: needs ") + Games.size(e.more) + Home.say("", " more"); }
-      catch (Cloud.Busy e) { why = Home.say("Hôm nay file này được tải quá nhiều lần", "Google allows no more downloads of it today"); }
-      catch (FileNotFoundException e) { why = Home.say("Không còn trong Google Drive, hoặc chưa chia sẻ", "No longer in Google Drive, or not shared"); looked = 0; }
-      catch (IOException | RuntimeException e) { android.util.Log.w("Drive", g.path, e); why = Home.say("Mất kết nối, bấm để tải tiếp", "Connection lost, press to go on"); }
+      catch (NoRoom e) { why = "Not enough space: needs " + Games.size(e.more) + " more"; }
+      catch (Cloud.Busy e) { why = "Google allows no more downloads of it today"; }
+      catch (FileNotFoundException e) { why = "No longer in Google Drive, or not shared"; looked = 0; }
+      catch (IOException | RuntimeException e) { android.util.Log.w("Drive", g.path, e); why = "Connection lost, press to go on"; }
       now = null; stopped.remove(key);
       String said = why; boolean came = done;
       ui.post(() -> { if (said != null) told.failed(g, said); else if (came) told.came(key); else told.moved(); });

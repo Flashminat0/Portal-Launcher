@@ -9,11 +9,11 @@ final class Panel extends Sheet {
   private static final float LEFT = 1244, RIGHT = 1864, TOP = 112, IN = 26, SLIDER = 66, TILE = 112, GAP = 12, ROW = 58, BAR_L = LEFT + IN + 62, BAR_R = RIGHT - IN - 92;
   private static final int COLS = 3;
   private static final float WIDE = (RIGHT - LEFT - 2 * IN - (COLS - 1) * GAP) / COLS;
-  private static final int[] TILES = {Quick.WIFI, Quick.BLUETOOTH, Quick.KEYS, Quick.MUSIC, Quick.SOUND, Quick.TOUCH}, LIST = {Quick.LIGHT, Quick.HOLD, Quick.LAMP, Quick.WALL, Quick.SYNC, Quick.SETTINGS, Quick.ABOUT, Quick.SLEEP};
+  private static final int[] TILES = {Quick.WIFI, Quick.BLUETOOTH, Quick.LAMP, Quick.MUSIC, Quick.SOUND, Quick.TOUCH}, LIST = {Quick.LIGHT, Quick.HOLD, Quick.KEYS, Quick.WALL, Quick.SYNC, Quick.SETTINGS, Quick.ABOUT, Quick.SLEEP};
   private final Quick quick;
   private final int[] place = new int[Quick.ROWS]; private int tiles, rows, sliders; // which tile it is, and then which row; -1 when it is not there; how many there are
   private final String[] value = new String[Quick.ROWS]; private final float[] level = new float[Quick.ROWS]; private final boolean[] lit = new boolean[Quick.ROWS];
-  private Integer lamp; private long read; // asking Android takes its time
+  private long read; // asking Android takes its time
   private final Motion.Spring[] go = new Motion.Spring[Quick.ROWS];
   private int col;
   Panel(Shelf s) { super(s); quick = h.quick; for (int i = 0; i < go.length; i++) go[i] = m.new Spring(22, 0.004f); at = Quick.VOLUME; look(); }
@@ -26,12 +26,12 @@ final class Panel extends Sheet {
     for (int i : TILES) if (quick.has(i)) place[i] = tiles++;
     for (int i : LIST) if (quick.has(i) && !quick.slider(i)) place[i] = tiles + rows++;
     for (int i = 0; i < Quick.ROWS; i++) if (quick.has(i)) { if (quick.slider(i)) level[i] = quick.level(i); value[i] = words(i); lit[i] = quick.lit(i, h.wifi); }
-    lamp = Lamp.color(); // the colour it has now
     if (!has(at)) at = Quick.VOLUME;
   }
   private String words(int i) {
-    if (i == Quick.SYNC) return h.drive.checking() ? Home.say("Đang kiểm tra…", "Checking…") : "";
-    if (i == Quick.ABOUT) return h.updater.waiting() != null ? Home.say("Có bản ", "New: ") + h.updater.waiting() : Home.say("Bản ", "Version ") + h.version();
+    if (i == Quick.LAMP) return h.lamp.name();
+    if (i == Quick.SYNC) return h.drive.checking() ? "Checking…" : "";
+    if (i == Quick.ABOUT) return h.updater.waiting() != null ? "New: " + h.updater.waiting() : "Version " + h.version();
     return quick.value(i, h.wifi);
   }
 
@@ -78,6 +78,7 @@ final class Panel extends Sheet {
     h.feel.play(Feel.PRESS);
     switch (i) {
       case Quick.WALL: s.open(new Chooser(s, true)); return;
+      case Quick.LAMP: s.open(new Glow(s)); return;
       case Quick.ABOUT: s.open(new About(s)); return;
       case Quick.SYNC: h.syncNow(); break;
       case Quick.SETTINGS: s.close(); h.settings(Settings.ACTION_SETTINGS); break;
@@ -102,11 +103,12 @@ final class Panel extends Sheet {
   }
   private void tile(Canvas c, int i) {
     float on = go[i].go(lit[i] ? 1 : 0), x = b.left, y = b.top;
-    pen.block(c, b, 20, Pen.white(Pen.mix(0.06f, 0.15f, on)));
+    if (i == Quick.LAMP) { pen.block(c, b, 20, 0x0FFFFFFF); pen.shine(c, b, 20, h.lamp.now(), s.flow(), 0.85f); Signs.draw(c, pen.p, i, x + 36, y + 32, 28); }
+    else pen.block(c, b, 20, Pen.white(Pen.mix(0.06f, 0.15f, on)));
     if (on > 0) pen.dot(c, x + 36, y + 32, 15 + 7 * on, Math.round(255 * on) << 24 | 0x3B82F6);
-    Signs.draw(c, pen.p, i, x + 36, y + 32, 28);
+    if (i != Quick.LAMP) Signs.draw(c, pen.p, i, x + 36, y + 32, 28);
     pen.cut(c, quick.brief(i), x + 18, y + 77, 24, Pen.WHITE, WIDE - 30, Paint.Align.LEFT);
-    pen.cut(c, value[i], x + 18, y + 100, 19, 0x99FFFFFF, WIDE - 30, Paint.Align.LEFT);
+    pen.cut(c, value[i], x + 18, y + 100, 19, i == Quick.LAMP ? 0xD9FFFFFF : 0x99FFFFFF, WIDE - 30, Paint.Align.LEFT);
   }
   private void row(Canvas c, int i) {
     float y = b.centerY(), right = RIGHT - IN - 18;
@@ -115,7 +117,6 @@ final class Panel extends Sheet {
     if (fresh) pen.dot(c, LEFT + IN + 48, y - 13, 7, 0xFFFF4D4D);
     pen.text(c, quick.name(i), LEFT + IN + 68, y + 9, 26, Pen.PLAIN, Pen.WHITE);
     if (leads) { pen.stroke(c, right - 7, y - 7, right, y, 3, 0x80FFFFFF); pen.stroke(c, right, y, right - 7, y + 7, 3, 0x80FFFFFF); right -= 24; }
-    if (i == Quick.LAMP && lamp != null) { pen.dot(c, right - 10, y, 12, 0x40FFFFFF); pen.dot(c, right - 10, y, 10, 0xFF000000 | lamp); }
     pen.cut(c, value[i], right, y + 9, 22, fresh ? Pen.WHITE : 0x99FFFFFF, right - LEFT - IN - 88 - pen.wide(quick.name(i), 26, Pen.PLAIN), Paint.Align.RIGHT);
   }
 }

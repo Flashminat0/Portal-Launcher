@@ -60,6 +60,6 @@ final class Times {
   long all() { long n = 0; for (Map.Entry<String, ?> e : p.getAll().entrySet()) if (e.getKey().startsWith("t:")) n += (Long) e.getValue(); return n; }
   static String words(long ms) {
     long m = ms / 60_000;
-    return m < 1 ? Home.say("dưới 1 phút", "under a minute") : m < 60 ? m + Home.say(" phút", " min") : m / 60 + Home.say(" giờ", " h") + (m % 60 == 0 ? "" : " " + m % 60 + Home.say(" phút", " min"));
+    return m < 1 ? "under a minute" : m < 60 ? m + " min" : m / 60 + " h" + (m % 60 == 0 ? "" : " " + m % 60 + " min");
   }
 }

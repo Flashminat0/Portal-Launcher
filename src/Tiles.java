@@ -63,4 +63,24 @@ final class Tiles {
     float two = next >= 0 && parts[next] > all * 0.12f ? next * 30 + 15 : (hue + 28) % 360;
     return new int[] {Color.HSVToColor(new float[] {hue, 0.72f, 0.58f}), Color.HSVToColor(new float[] {two, 0.7f, 0.42f})};
   }
+  /** The two colours of a game's cover: the strongest one in the picture, and the next that is clearly another. What nearly every box has, the
+   *  strip with the console's name at the left, does not count, nor do skin and shadow; a grey cover has its console's colour. */
+  static int[] ofCover(Bitmap b, int console) {
+    final int n = 32, parts = 24;
+    Bitmap s = Bitmap.createScaledBitmap(b, n, n, true);
+    float[] h = new float[3], sum = new float[parts], smooth = new float[parts];
+    float all = 0;
+    for (int y = 1; y < n - 1; y++) for (int x = n / 5; x < n - 1; x++) {
+      Color.colorToHSV(s.getPixel(x, y), h);
+      if (h[1] < 0.25f || h[2] < 0.18f) continue;
+      float w = h[1] * h[1] * h[2] * (h[0] > 12 && h[0] < 42 && h[1] < 0.7f ? 0.35f : 1);
+      sum[(int) (h[0] / 15) % parts] += w; all += w;
+    }
+    for (int i = 0; i < parts; i++) smooth[i] = sum[i] + 0.5f * (sum[(i + 1) % parts] + sum[(i + parts - 1) % parts]);
+    int one = 0, two = -1;
+    for (int i = 1; i < parts; i++) if (smooth[i] > smooth[one]) one = i;
+    for (int i = 0; i < parts; i++) { int far = Math.min(Math.abs(i - one), parts - Math.abs(i - one)); if (far >= 3 && smooth[i] > smooth[one] * 0.3f && (two < 0 || smooth[i] > smooth[two])) two = i; }
+    float hue = all < 14 ? hueOf(console) : one * 15 + 7.5f, next = all < 14 || two < 0 ? (hue + 28) % 360 : two * 15 + 7.5f;
+    return new int[] {Color.HSVToColor(new float[] {hue, 0.74f, 0.58f}), Color.HSVToColor(new float[] {next, 0.7f, 0.42f})};
+  }
 }

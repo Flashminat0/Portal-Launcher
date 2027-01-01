@@ -13,7 +13,7 @@ final class About extends Sheet {
   @Override int count() { return 3; } // the update button, whether it looks by itself, the page
   @Override void box(int i, RectF to) { float t = s.tall / 2 + 60 + i * 98; to.set(530, t, 1390, t + 80); }
   @Override void frame(RectF to) { to.set(460, s.tall / 2 - 370, 1460, s.tall / 2 + 370); }
-  private String name(int i) { return i == 0 ? h.updater.label : i == 2 ? PAGE.substring(8) : Home.say("Tự kiểm tra mỗi ngày: ", "Check once a day: ") + (h.updater.daily() ? Home.say("Bật", "On") : Home.say("Tắt", "Off")); }
+  private String name(int i) { return i == 0 ? h.updater.label : i == 2 ? PAGE.substring(8) : "Check once a day: " + (h.updater.daily() ? "On" : "Off"); }
   @Override String spoken() { return name(at); }
   @Override void press(int i) {
     h.feel.play(Feel.PRESS);
@@ -26,10 +26,8 @@ final class About extends Sheet {
     frame(b); pen.block(c, b, 32, 0xF21F2230);
     float y = s.tall / 2 - 280, wide = 860;
     pen.text(c, "Portal Launcher", 530, y, 52, Pen.LIGHT, Pen.WHITE);
-    pen.text(c, Home.say("Phiên bản ", "Version ") + h.version(), 1390, y, 27, Pen.PLAIN, 0xB3FFFFFF, Paint.Align.RIGHT);
-    String[] l = Home.vi() ? new String[] {"Màn hình chính nhẹ cho Portal chạy Android, miễn phí, mã nguồn mở.", "Người làm: Kyozx", "Dành cho máy đã cài Q-HEN của Andy Nguyen (TheOfficialFloW).",
-            "Không quảng cáo, không lấy dữ liệu, chỉ lên mạng xem bản mới.", "Dự án cá nhân, không liên quan tới Sony."}
-        : new String[] {"A light home screen for a Portal that runs Android. Free and open source.", "Made by Kyozx", "For devices with Q-HEN by Andy Nguyen (TheOfficialFloW).",
+    pen.text(c, "Version " + h.version(), 1390, y, 27, Pen.PLAIN, 0xB3FFFFFF, Paint.Align.RIGHT);
+    String[] l = new String[] {"A light home screen for a Portal that runs Android. Free and open source.", "Made by Kyozx", "For devices with Q-HEN by Andy Nguyen (TheOfficialFloW).",
             "No ads, nothing collected, online only to check for updates.", "A personal project, not affiliated with Sony."};
     for (String one : l) wide = Math.max(wide, pen.wide(one, 28, Pen.PLAIN)); // all smaller together when one is too long for the box
     for (int i = 0; i < l.length; i++) pen.text(c, l[i], 530, y + 76 + i * 54, 28 * 860 / wide, Pen.PLAIN, i == 1 ? Pen.WHITE : 0xCCFFFFFF);

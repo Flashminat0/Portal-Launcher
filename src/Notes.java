@@ -44,7 +44,7 @@ final class Notes {
   private String sheet(Times times) {
     SharedPreferences used = c.getSharedPreferences("used", 0), pins = c.getSharedPreferences("pins", 0), later = c.getSharedPreferences("later", 0);
     SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT);
-    StringBuilder s = new StringBuilder("# language\t" + (Home.vi() ? "vi" : "en") + "\n# game\tkey\tname\tconsole\tseconds\tdays\tlast\tsave\tmarks\n# on\tday\tkey\tseconds\n");
+    StringBuilder s = new StringBuilder("# game\tkey\tname\tconsole\tseconds\tdays\tlast\tsave\tmarks\n# on\tday\tkey\tseconds\n");
     for (String key : times.keys()) {
       Games.Game g = game(key);
       if (g == null) continue;

@@ -9,9 +9,11 @@ final class Head {
   Head(Shelf s) { this.s = s; h = s.h; pen = s.pen; swap = s.motion.new Swap(260, 0, 0); }
 
   /** up: how much higher than under the consoles' row; aside: some words at the right, or none. */
-  void draw(Canvas c, String key, String name, String under, String aside, Games.Game g, float up) {
+  void draw(Canvas c, String key, String name, String under, String aside, Games.Game g, float up) { draw(c, key, name, under, aside, g, up, 1); }
+  /** seen: how much of it is to be seen. */
+  void draw(Canvas c, String key, String name, String under, String aside, Games.Game g, float up, float seen) {
     swap.to(key, 0);
-    swap.draw(c, s.tall, true, k -> paint(k, name, under, aside, g, up));
+    swap.draw(c, s.tall, true, seen, k -> paint(k, name, under, aside, g, up));
   }
   private void paint(Canvas c, String name, String under, String aside, Games.Game g, float up) {
     boolean two = pen.wide(name, 58, Pen.MEDIUM) > 1180;
@@ -32,13 +34,13 @@ final class Head {
     boolean waits = h.ratings.waits(g), stars = r != null && r.votes > 0, critics = r != null && r.critics >= 0;
     if (!waits && !stars && !critics) {
       if (r == null || r.by.isEmpty()) return false;
-      pen.text(c, Home.say("Chưa có đánh giá", "No ratings found"), x, y + 9, 25, Pen.PLAIN, 0x80FFFFFF);
+      pen.text(c, "No ratings found", x, y + 9, 25, Pen.PLAIN, 0x80FFFFFF);
       return true;
     }
     if (stars || waits) for (int i = 0; i < 5; i++) pen.star(c, x + 17 + i * 37, y - 12, 16, stars ? Math.max(0, Math.min(1, r.stars - i)) : 0);
     if (stars) {
       pen.text(c, String.format(Locale.ROOT, "%.1f", r.stars), x + 196, y - 2, 27, Pen.MEDIUM, Pen.WHITE);
-      String who = (r.votes >= 1000 ? String.format(Locale.ROOT, "%.1fk", r.votes / 1000f) : r.votes) + (r.other ? Home.say(" trên máy khác", " on other consoles") : Home.say(" người chơi", r.votes == 1 ? " player" : " players"));
+      String who = (r.votes >= 1000 ? String.format(Locale.ROOT, "%.1fk", r.votes / 1000f) : r.votes) + (r.other ? " on other consoles" : (r.votes == 1 ? " player" : " players"));
       pen.text(c, who + "  ·  " + r.by, x + 2, y + 31, 22, Pen.PLAIN, 0x99FFFFFF);
     } else if (waits) blank(c, x + 2, y + 15, 190);
     if (critics) {

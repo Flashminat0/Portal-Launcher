@@ -16,8 +16,8 @@ final class Hacks {
     Hack(String[] p, String pack) {
       by = p[2]; level = p[4]; words = p[11]; this.pack = pack; year = p[3].isEmpty() ? 0 : Integer.parseInt(p[3]);
       cover = Integer.parseInt(p[6]); coverSize = Integer.parseInt(p[7]); scenes = Integer.parseInt(p[8]); scenesSize = Integer.parseInt(p[9]); count = Integer.parseInt(p[10]);
-      String kind = level.equals("Hard") ? Home.say("ROM hack khó", "Hard ROM hack") : level.startsWith("Begin") ? Home.say("ROM hack dễ", "Easy ROM hack") : "ROM hack";
-      score = new Ratings.Score(-1, 0, 0, false, by.isEmpty() ? kind : kind + Home.say(" của ", " by ") + (by.length() > 30 ? by.substring(0, by.lastIndexOf(',', 30) > 0 ? by.lastIndexOf(',', 30) : 30) + "…" : by), year, words, "");
+      String kind = level.equals("Hard") ? "Hard ROM hack" : level.startsWith("Begin") ? "Easy ROM hack" : "ROM hack";
+      score = new Ratings.Score(-1, 0, 0, false, by.isEmpty() ? kind : kind + " by " + (by.length() > 30 ? by.substring(0, by.lastIndexOf(',', 30) > 0 ? by.lastIndexOf(',', 30) : 30) + "…" : by), year, words, "");
     }
     /** Names its cover, so that another one is noticed. */
     String id() { return pack + ":" + cover + ":" + coverSize; }

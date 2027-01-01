@@ -33,10 +33,9 @@ final class Chooser extends Sheet {
     return true;
   }
   private String name(int i) {
-    if (i == l.length) return Home.say("Trong máy", "On device");
-    if (!wall) return Home.say("Ảnh ", "Picture ") + (i + 1);
-    return (Home.vi() ? new String[] {"Theo app", "Núi đêm", "Hoàng hôn", "Cực quang", "Tinh vân", "Tối giản"}
-        : new String[] {"App colour", "Night mountains", "Sunset", "Northern lights", "Nebula", "Plain dark"})[i];
+    if (i == l.length) return "On device";
+    if (!wall) return "Picture " + (i + 1);
+    return new String[] {"App color", "Night mountains", "Sunset", "Northern lights", "Nebula", "Plain dark"}[i];
   }
   @Override String spoken() { return name(at); }
   @Override void press(int i) {
@@ -50,7 +49,7 @@ final class Chooser extends Sheet {
   @Override void paint(Canvas c) {
     float round = wall ? 18 : 78;
     frame(b); pen.block(c, b, 32, 0xF21F2230);
-    pen.text(c, wall ? Home.say("Chọn ảnh nền", "Choose a background") : Home.say("Chọn ảnh đại diện", "Choose your picture"), b.left + 58, b.top + 76, 38, Pen.LIGHT, Pen.WHITE);
+    pen.text(c, wall ? "Choose a background" : "Choose your picture", b.left + 58, b.top + 76, 38, Pen.LIGHT, Pen.WHITE);
     for (int i = 0; i < count(); i++) {
       box(i, b);
       if (i < l.length) pen.picture(c, l[i], b, round, 1);

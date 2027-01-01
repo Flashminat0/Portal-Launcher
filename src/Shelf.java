@@ -77,15 +77,16 @@ final class Shelf extends View {
   void changed() {
     App a = sheet instanceof Menu && ((Menu) sheet).of != null ? ((Menu) sheet).of : page.behind();
     Bitmap want = locked ? Home.welcome.game() != null ? h.covers.back(Home.welcome.game()) : gold : h.walls.now != null ? h.walls.now : a == null ? blue : a.game != null ? h.covers.back(a.game) : a.back != null ? a.back : blue;
+    if (!locked) h.lamp.game(a == null ? Tiles.BLUE : a.game != null ? a.game.tint != 0 ? a.game.tint : a.game.sys.color : a.tint != 0 ? a.tint : Tiles.BLUE);
     if (want != back) { if (fade > 0.4f) before = back; back = want; turned = motion.now; fade = 0; }
-    setContentDescription(locked ? Home.welcome.spoken() : sheet != null ? sheet.spoken() : bar ? barAt == PANEL ? Home.say("Điều khiển nhanh", "Quick controls") : name(barAt) : page.current() != null ? page.current().name : page.spoken());
+    setContentDescription(locked ? Home.welcome.spoken() : sheet != null ? sheet.spoken() : bar ? barAt == PANEL ? "Quick controls" : name(barAt) : page.current() != null ? page.current().name : page.spoken());
     invalidate();
   }
 
   // ---- Over the page
 
-  void open(Sheet n) { if (sheet != null) leaving = sheet; sheet = n; changed(); }
-  void close() { if (sheet == null) return; leaving = sheet; sheet = null; }
+  void open(Sheet n) { close(); sheet = n; changed(); }
+  void close() { if (sheet == null) return; leaving = sheet; sheet = null; leaving.gone(); }
   /** Home pressed: at the start already it opens the quick controls, as the console's button does. */
   void homeKey(boolean here) { if (here && page == you && (sheet == null || sheet instanceof Panel)) panel(sheet == null); else home(); }
   private void panel(boolean open) { h.feel.play(open ? Feel.OPEN : Feel.BACK); if (open) { note.gone(); open(new Panel(this)); } else { close(); changed(); } }
@@ -98,20 +99,20 @@ final class Shelf extends View {
     List<Menu.Item> l = new ArrayList<>();
     Runnable open = () -> h.open(a);
     if (a.game == null) {
-      l.add(item(Home.say("Mở", "Open"), open));
+      l.add(item("Open", open));
       if (a.act != null) return l;
-      l.add(item(a.pinned() ? Home.say("Bỏ ghim", "Unpin") : Home.say("Ghim lên đầu", "Pin to the front"), () -> h.pin(a)));
-      l.add(item(Home.say("Thông tin, gỡ app", "Info, uninstall"), () -> h.details(a)));
+      l.add(item(a.pinned() ? "Unpin" : "Pin to the front", () -> h.pin(a)));
+      l.add(item("Info, uninstall", () -> h.details(a)));
       return l;
     }
-    l.add(item(a.game.here ? Home.say("Chơi", "Play") : Home.say("Tải về và chơi", "Download and play"), open));
-    l.add(item(a.pinned() ? Home.say("Bỏ khỏi yêu thích", "Remove from favorites") : Home.say("Thêm vào yêu thích", "Add to favorites"), () -> h.pin(a)));
-    l.add(item(h.later.contains(a.key) ? Home.say("Bỏ khỏi chơi sau", "Remove from play later") : Home.say("Để chơi sau", "Play later"), () -> h.playLater(a)));
-    l.add(item(Home.say("Chọn ảnh bìa", "Choose a picture"), () -> h.pickCover(a.game)));
-    l.add(item(Home.say("Tải lại hình ảnh", "Refresh artwork"), () -> h.refreshArt(a.game)));
-    if (page == games) l.add(item(Home.say("Lọc và xếp…", "Filter and sort…"), this::filters));
-    if (h.drive.state(a.key) != Drive.NO) l.add(item(Home.say("Dừng tải", "Stop the download"), () -> h.drive.stop(a.key)));
-    else if (h.drive.canLeave(a.game)) l.add(item(Home.say("Xóa khỏi máy, vẫn còn trong Drive", "Remove from the Portal, keep in Drive"), () -> h.drive.leave(a.game)));
+    l.add(item(a.game.here ? "Play" : "Download and play", open));
+    l.add(item(a.pinned() ? "Remove from favorites" : "Add to favorites", () -> h.pin(a)));
+    l.add(item(h.later.contains(a.key) ? "Remove from play later" : "Play later", () -> h.playLater(a)));
+    l.add(item("Choose a picture", () -> h.pickCover(a.game)));
+    l.add(item("Refresh artwork", () -> h.refreshArt(a.game)));
+    if (page == games) l.add(item("Filter and sort…", this::filters));
+    if (h.drive.state(a.key) != Drive.NO) l.add(item("Stop the download", () -> h.drive.stop(a.key)));
+    else if (h.drive.canLeave(a.game)) l.add(item("Remove from the Portal, keep in Drive", () -> h.drive.leave(a.game)));
     return l;
   }
   private static Menu.Item item(String name, Runnable act) { return new Menu.Item(name, false, act); }
@@ -240,6 +241,8 @@ final class Shelf extends View {
     motion.more();
     return 0.04f * (float) Math.sin(Math.PI * k);
   }
+  /** How long everything has been moving, for what moves on a page or in a sheet by itself. */
+  double flow() { restless = true; return flow; }
   /** The colour of what is still to come: it breathes. */
   int breath() { restless = true; return Math.round(30 + 22 * (float) Math.sin(flow * 3.6)) << 24 | 0xFFFFFF; }
 
@@ -292,6 +295,7 @@ final class Shelf extends View {
     if (gone > 0) c.drawColor(Math.round(0xE6 * gone) << 24);
     c.save(); c.scale(1 + 0.06f * gone, 1 + 0.06f * gone, 960, tall / 2);
     shown = 1 - gone;
+    page.still(anew);
     pages.draw(c, tall, anew, shown, k -> page.draw(k));
     c.restore();
     top.look(shown, 0, 1); top.draw(c, tall, anew, this::bar);
@@ -326,7 +330,7 @@ final class Shelf extends View {
   private final Motion.Spring lit = motion.new Spring(20, 0.004f);
   private final Motion.Glide mark = motion.new Glide(22, 2000);
   private String clock = ""; private long minute;
-  private static String name(int tab) { return tab == YOU ? Home.say("Cho bạn", "For you") : tab == GAMES ? Home.say("Trò chơi", "Games") : Home.say("Ứng dụng", "Apps"); }
+  private static String name(int tab) { return tab == YOU ? "For you" : tab == GAMES ? "Games" : "Apps"; }
   private void bar(Canvas c) {
     float x = 95;
     for (int i = 0; i < PANEL; i++) { float w = pen.wide(name(i), 36, Pen.MEDIUM); box[i].set(x - 24, 24, x + w + 24, 100); x += w + 76; } // each tab as wide as its word

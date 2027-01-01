@@ -20,11 +20,8 @@ import java.util.*;
 public class Home extends Activity {
   private static final int KEPT = 10; // games played last whose covers stay, besides the favorites'
 
-  /** Vietnamese on a Portal set to Vietnamese, English on any other. */
-  static boolean vi() { return Locale.getDefault().getLanguage().equals("vi"); }
-  static String say(String vi, String en) { return vi() ? vi : en; }
   /** Sony's own firmware has no Settings app: say so rather than do nothing. */
-  static void missing(Context c) { Toast.makeText(c, say("Máy này không có mục cài đặt đó", "This system has no such settings screen"), Toast.LENGTH_SHORT).show(); }
+  static void missing(Context c) { Toast.makeText(c, "This system has no such settings screen", Toast.LENGTH_SHORT).show(); }
   /** Today, yesterday, 3 days ago. */
   static String day(long t) { return DateUtils.getRelativeTimeSpanString(t, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS).toString(); }
 
@@ -32,7 +29,7 @@ public class Home extends Activity {
   private final List<App> installed = new ArrayList<>(), games = new ArrayList<>();
   private final Handler ui = new Handler(Looper.getMainLooper());
   SharedPreferences used, later; private SharedPreferences pins; // pins: the favorites too
-  Times times; Notes notes; Feel feel; Tune tune; Quick quick; Walls walls; Covers covers; Drive drive; Film film; Ratings ratings;
+  Times times; Notes notes; Feel feel; Tune tune; Lamp lamp; Quick quick; Walls walls; Covers covers; Drive drive; Film film; Ratings ratings;
   final Updater updater = new Updater(this);
   private Hacks hacks; private LauncherApps launcher; private Shelf shelf;
   static Welcome welcome; // also what Wake shows, over a game
@@ -46,7 +43,7 @@ public class Home extends Activity {
     IntentFilter sleep = new IntentFilter(Intent.ACTION_SCREEN_OFF); sleep.addAction(Intent.ACTION_SCREEN_ON);
     getApplicationContext().registerReceiver(asleep, sleep);
     launcher = getSystemService(LauncherApps.class);
-    feel = new Feel(this); tune = new Tune(this); quick = new Quick(this, feel, tune); walls = new Walls(this); hacks = new Hacks(this);
+    feel = new Feel(this); tune = new Tune(this); lamp = new Lamp(this); quick = new Quick(this, feel, tune); walls = new Walls(this); hacks = new Hacks(this);
     drive = new Drive(this, fromDrive);
     covers = new Covers(this, drive::picture, hacks, () -> shelf.changed());
     welcome = new Welcome(this, covers, new Silk());
@@ -65,7 +62,7 @@ public class Home extends Activity {
     launcher.registerCallback(changes, ui);
     load();
   }
-  @Override protected void onDestroy() { getApplicationContext().unregisterReceiver(asleep); launcher.unregisterCallback(changes); feel.close(); tune.close(); welcome = null; super.onDestroy(); }
+  @Override protected void onDestroy() { getApplicationContext().unregisterReceiver(asleep); launcher.unregisterCallback(changes); feel.close(); tune.close(); lamp.close(); welcome = null; super.onDestroy(); }
 
   // ---- Coming and going
 
@@ -79,7 +76,7 @@ public class Home extends Activity {
     sort();
     findGames();
     tries = 0; ui.removeCallbacks(keepSaves); ui.postDelayed(keepSaves, 12_000); // RetroArch writes a game's save within ten seconds
-    shelf.woke(); shelf.clockAgain();
+    shelf.woke(); shelf.clockAgain(); lamp.begin(this::admitted);
     if (opened) { opened = false; shelf.home(); }
     if (!sending()) shelf.arrive();
   }
@@ -114,7 +111,7 @@ public class Home extends Activity {
     c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
     c.hide(WindowInsets.Type.systemBars());
   }
-  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (shelf.locked()) { if (front) unlock(false); } else if (Hold.held()) shelf.home(); else shelf.homeKey(front); }
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); again = null; /* the player wants to be here */ if (shelf.locked()) { if (front) unlock(false); } else if (Hold.held()) shelf.home(); else shelf.homeKey(front); }
   @Override public void onBackPressed() { shelf.back(); }
 
   /** Asks Android to open its lock screen; one with a PIN asks for it first and the welcome screen stays until then. on: and on with the game. */
@@ -136,12 +133,14 @@ public class Home extends Activity {
     for (App a : games) if (a.game != null && a.game.here && used.getLong(a.key, 0) > (last == null ? 0 : used.getLong(last.key, 0))) last = a;
     if (last == null) { welcome.game(null, null, null); return; }
     String day = day(used.getLong(last.key, 0)); long t = times.of(last.key);
-    welcome.game(last.game, last.name, day.substring(0, 1).toUpperCase(Locale.getDefault()) + day.substring(1) + (t < 60_000 ? "" : say("  ·  đã chơi ", "  ·  ") + Times.words(t) + say("", " played")));
+    welcome.game(last.game, last.name, day.substring(0, 1).toUpperCase(Locale.getDefault()) + day.substring(1) + (t < 60_000 ? "" : "  ·  " + Times.words(t) + " played"));
   }
 
   private final BroadcastReceiver asleep = new BroadcastReceiver() { // a game does not count while the Portal sleeps
     @Override public void onReceive(Context c, Intent i) {
-      if (!Intent.ACTION_SCREEN_OFF.equals(i.getAction())) { times.wake(); return; }
+      boolean off = Intent.ACTION_SCREEN_OFF.equals(i.getAction());
+      lamp.rest(off);
+      if (!off) { times.wake(); return; }
       boolean in = times.playing() && !front && (Hold.front == null || Games.player(Hold.front));
       times.rest();
       remember();
@@ -179,8 +178,8 @@ public class Home extends Activity {
     if (battery < 0 || shelf.locked()) return; // said after the welcome screen instead
     if (charging || battery > 25) toldLow = false;
     if (!charging || battery < 97) toldFull = false;
-    if (!charging && battery <= 20 && !toldLow) { toldLow = true; shelf.note.show(say("Pin yếu, còn ", "Battery low, ") + battery + "%", say("Cắm sạc để chơi tiếp", "Plug in to keep playing"), Note.POWER); }
-    if (charging && battery == 100 && !toldFull) { toldFull = true; shelf.note.show(say("Đã sạc đầy", "Fully charged"), say("Rút sạc được rồi", "You can unplug now"), Note.POWER); }
+    if (!charging && battery <= 20 && !toldLow) { toldLow = true; shelf.note.show("Battery low, " + battery + "%", "Plug in to keep playing", Note.POWER); }
+    if (charging && battery == 100 && !toldFull) { toldFull = true; shelf.note.show("Fully charged", "You can unplug now", Note.POWER); }
   }
   /** Once, for whoever has not found the keyboard yet. */
   private final Runnable tell = this::tellKeys;
@@ -190,7 +189,7 @@ public class Home extends Activity {
     if (!shelf.atHome() || k.getBoolean("told", false) || !quick.has(Quick.KEYS)) return;
     if (shelf.note.there()) { shelf.postDelayed(tell, 7000); return; } // one notice at a time
     k.edit().putBoolean("told", true).apply();
-    if (!quick.keysOn()) shelf.note.show(say("Gõ chữ bằng tay cầm", "Type with the controller"), say("Bấm △, chọn Bàn phím tay cầm", "Press △, then Controller keyboard"), Note.KEYS);
+    if (!quick.keysOn()) shelf.note.show("Type with the controller", "Press △, then Controller keyboard", Note.KEYS);
   }
 
   // ---- Pictures of the player's own
@@ -210,7 +209,7 @@ public class Home extends Activity {
   void pickPicture(int what) {
     Intent i = new Intent(Build.VERSION.SDK_INT >= 33 ? MediaStore.ACTION_PICK_IMAGES : Intent.ACTION_GET_CONTENT).setType("image/*");
     try { startActivityForResult(i, what); }
-    catch (ActivityNotFoundException e) { Toast.makeText(this, say("Không mở được bộ chọn ảnh", "Could not open the picture picker"), Toast.LENGTH_SHORT).show(); }
+    catch (ActivityNotFoundException e) { Toast.makeText(this, "Could not open the picture picker", Toast.LENGTH_SHORT).show(); }
   }
   @Override protected void onActivityResult(int what, int result, Intent d) {
     super.onActivityResult(what, result, d);
@@ -224,7 +223,7 @@ public class Home extends Activity {
   private interface Taking { Runnable take() throws IOException; }
   private void take(Taking t) {
     new Thread(() -> {
-      Runnable then = () -> Toast.makeText(this, say("Không đọc được ảnh này", "Could not read this picture"), Toast.LENGTH_SHORT).show();
+      Runnable then = () -> Toast.makeText(this, "Could not read this picture", Toast.LENGTH_SHORT).show();
       try { then = t.take(); } catch (IOException | RuntimeException | OutOfMemoryError e) { android.util.Log.w("Home", e); }
       ui.post(then);
     }).start();
@@ -258,7 +257,7 @@ public class Home extends Activity {
         if (i.getComponentName().getPackageName().equals(getPackageName())) continue;
         App a = new App();
         a.cn = i.getComponentName(); a.key = a.cn.flattenToString(); a.user = i.getUser(); a.name = i.getLabel().toString();
-        a.tile = Tiles.tile(i.getIcon(480)); a.back = Tiles.backdrop(Tiles.tint(a.tile));
+        a.tile = Tiles.tile(i.getIcon(480)); a.back = Tiles.backdrop(a.tint = Tiles.tint(a.tile));
         found.add(a);
       }
       ui.post(() -> { if (mine != loads) return; installed.clear(); installed.addAll(found); sort(); });
@@ -295,8 +294,8 @@ public class Home extends Activity {
   /** Until Android lets the launcher see the games' folders, a tile that asks for it. */
   private App asking() {
     App a = new App();
-    a.key = "ask"; a.name = say("Hiện trò chơi của tôi", "Show my games");
-    a.tile = Covers.named(a.name, say("Bấm để cho phép", "Press to allow"), 0xFF2A55B8); a.back = Tiles.backdrop(0xFF2A55B8);
+    a.key = "ask"; a.name = "Show my games";
+    a.tile = Covers.named(a.name, "Press to allow", 0xFF2A55B8); a.back = Tiles.backdrop(0xFF2A55B8);
     a.act = () -> {
       try { startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName()))); }
       catch (ActivityNotFoundException e) { settings(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION); }
@@ -319,17 +318,20 @@ public class Home extends Activity {
     if (t == 0) s.edit().putLong(a.key, t = System.currentTimeMillis()).apply();
     return t;
   }
+  boolean hack(Games.Game g) { return hacks.of(g) != null; }
+  /** One number for how good a game is, the critics' and the players' together; -1 for what nobody rated, or fewer players than that and no critic. */
+  double worth(Games.Game g, int least) { Ratings.Score r = ratings.have(g); return r == null || r.none() || r.critics < 0 && r.votes < least ? -1 : r.critics < 0 ? r.stars * 20 : r.votes == 0 ? r.critics : (r.critics + r.stars * 20) / 2; }
   /** What is known of a game, under its name. */
   String about(App a) {
     Games.Game g = a.game;
     int st = g.here ? Drive.NO : drive.state(a.key);
-    if (st == Drive.COMES && drive.all() > 0) return Games.size(drive.got()) + say(" trên ", " of ") + Games.size(drive.all());
-    if (st != Drive.NO) return say("Đang chờ tải…", "Waiting to download…");
+    if (st == Drive.COMES && drive.all() > 0) return Games.size(drive.got()) + " of " + Games.size(drive.all());
+    if (st != Drive.NO) return "Waiting to download…";
     List<String> l = new ArrayList<>();
     Ratings.Score s = ratings.of(g);
     if (s != null && !s.kind.isEmpty()) l.add(s.kind);
     if (s != null && s.year != 0) l.add(String.valueOf(s.year));
-    String size = g.size > 0 ? Games.size(g.size) : null, played = a.used == 0 ? say("Chưa chơi", "Not played yet") : say("Chơi ", "Played ") + day(a.used).toLowerCase(Locale.getDefault());
+    String size = g.size > 0 ? Games.size(g.size) : null, played = a.used == 0 ? "Not played yet" : "Played " + day(a.used).toLowerCase(Locale.getDefault());
     if (a.used == 0 && size != null) l.add(size);
     l.add(played);
     if (times.of(a.key) >= 60_000) l.add(Times.words(times.of(a.key)));
@@ -361,21 +363,21 @@ public class Home extends Activity {
     @Override public void listed() { findGames(); }
     @Override public void checked(int fresh, boolean reached, boolean asked) {
       shelf.look(); shelf.invalidate();
-      if (fresh > 0) tell("Google Drive", fresh + say(" trò chơi mới", fresh == 1 ? " new game" : " new games"));
-      else if (asked) tell("Google Drive", reached ? say("Không có gì mới", "Nothing new, all up to date") : say("Không kết nối được", "Could not reach it, check the Wi-Fi"));
+      if (fresh > 0) tell("Google Drive", fresh + (fresh == 1 ? " new game" : " new games"));
+      else if (asked) tell("Google Drive", reached ? "Nothing new, all up to date" : "Could not reach it, check the Wi-Fi");
     }
     @Override public void pictured() { covers.anew(); rate(); }
     @Override public void tight() { covers.lighten(); }
     @Override public void moved() { shelf.setKeepScreenOn(drive.busy()); shelf.invalidate(); } // asleep, the Wi-Fi would go too
     @Override public void came(String key) { came = key; moved(); findGames(); }
     @Override public void failed(Games.Game g, String why) { moved(); tell(g.title, why); }
-    @Override public void cleared(String title) { findGames(); tell(title, say("Đã xóa khỏi máy để lấy chỗ", "Removed from the Portal to make room")); }
+    @Override public void cleared(String title) { findGames(); tell(title, "Removed from the Portal to make room"); }
     @Override public void saved(int down, String failed) {
       if (failed != null) {
         if (++tries < 3) { ui.removeCallbacks(keepSaves); ui.postDelayed(keepSaves, 20_000); return; } // most often the Wi-Fi, just for a moment
-        if (trouble == null) tell(say("Chưa đồng bộ được save", "Saves not synced"), say("Sẽ thử lại sau khi bạn chơi", "Will try again after you play")); // told once
+        if (trouble == null) tell("Saves not synced", "Will try again after you play"); // told once
       }
-      else if (down > 0) tell(say("Save đã cập nhật", "Saves updated"), down + say(" save từ Google Drive", down == 1 ? " save from Google Drive" : " saves from Google Drive"));
+      else if (down > 0) tell("Saves updated", down + (down == 1 ? " save from Google Drive" : " saves from Google Drive"));
       trouble = failed;
     }
     private void tell(String title, String text) { shelf.note.show(title, text, Note.GAME); }
@@ -400,7 +402,7 @@ public class Home extends Activity {
     came = null;
     if (key == null) return;
     for (App a : games) if (a.key.equals(key) && a.game != null && a.game.here) {
-      if (key.equals(wanted) && front && shelf.waitsAt(a)) play(a); else shelf.note.show(a.name, say("Đã tải xong, chơi được rồi", "Downloaded and ready to play"), Note.GAME);
+      if (key.equals(wanted) && front && shelf.waitsAt(a)) play(a); else shelf.note.show(a.name, "Downloaded and ready to play", Note.GAME);
     }
   }
 
@@ -410,12 +412,12 @@ public class Home extends Activity {
   void pin(App a) { if (a.pinned()) pins.edit().remove(a.key).apply(); else pins.edit().putLong(a.key, System.currentTimeMillis()).apply(); sort(); }
   void playLater(App a) { if (later.contains(a.key)) later.edit().remove(a.key).apply(); else later.edit().putLong(a.key, System.currentTimeMillis()).apply(); shelf.refresh(); }
   void refreshArt(Games.Game g) {
-    if (!online()) { Toast.makeText(this, say("Cần Wi-Fi để tải lại hình ảnh", "This needs Wi-Fi"), Toast.LENGTH_SHORT).show(); return; }
+    if (!online()) { Toast.makeText(this, "This needs Wi-Fi", Toast.LENGTH_SHORT).show(); return; }
     covers.refresh(g); ratings.refresh(g); film.again();
   }
   void details(App a) {
     try { launcher.startAppDetailsActivity(a.cn, a.user, null, null); }
-    catch (RuntimeException e) { Toast.makeText(this, say("Không mở được thông tin app", "Could not open the app's page"), Toast.LENGTH_SHORT).show(); }
+    catch (RuntimeException e) { Toast.makeText(this, "Could not open the app's page", Toast.LENGTH_SHORT).show(); }
   }
   void settings(String action) {
     try { startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
@@ -424,9 +426,11 @@ public class Home extends Activity {
   void open(App a) {
     if (a.act != null) { a.act.run(); return; }
     if (a.game != null) { play(a); return; }
-    try { launcher.startMainActivity(a.cn, a.user, null, null); went(a); }
-    catch (RuntimeException e) { Toast.makeText(this, say("Không mở được ", "Could not open ") + a.name, Toast.LENGTH_SHORT).show(); }
+    try { launcher.startMainActivity(a.cn, a.user, null, android.app.ActivityOptions.makeCustomAnimation(this, R.anim.come, R.anim.stay).toBundle()); overridePendingTransition(R.anim.come, R.anim.stay); went(a); }
+    catch (RuntimeException e) { Toast.makeText(this, "Could not open " + a.name, Toast.LENGTH_SHORT).show(); }
   }
+  /** Starts it without Android's own slide, which has a grey edge: the page fades to the dark here, and out of that it comes. */
+  private void softly(Intent i) { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION), android.app.ActivityOptions.makeCustomAnimation(this, R.anim.come, R.anim.stay).toBundle()); overridePendingTransition(R.anim.come, R.anim.stay); }
   private void went(App a) { opened = true; used.edit().putLong(a.key, System.currentTimeMillis()).apply(); shelf.leave(); }
 
   private Intent again; // the game just sent to RetroArch
@@ -435,23 +439,23 @@ public class Home extends Activity {
     if (a.game.here && !a.game.file.exists()) { findGames(); return; } // gone since it was last looked at
     if (!a.game.here) {
       if (drive.state(a.key) != Drive.NO) return;
-      if (!online()) { Toast.makeText(this, say("Cần Wi-Fi để tải trò chơi này", "This game needs Wi-Fi to download"), Toast.LENGTH_LONG).show(); return; }
+      if (!online()) { Toast.makeText(this, "This game needs Wi-Fi to download", Toast.LENGTH_LONG).show(); return; }
       wanted = a.key;
       drive.fetch(a.game);
       return;
     }
     wanted = null;
     Intent i = Games.intent(this, a.game);
-    if (i == null) { Toast.makeText(this, say("Hãy cài ", "Install ") + Games.needs(a.game) + say(" trước", " first"), Toast.LENGTH_LONG).show(); return; }
+    if (i == null) { Toast.makeText(this, "Install " + Games.needs(a.game) + " first", Toast.LENGTH_LONG).show(); return; }
     try {
-      startActivity(i);
+      softly(i);
       again = a.game.sys.core != null ? i : null; sent = SystemClock.uptimeMillis();
       went(a);
       times.begin(a.key);
       if (later.contains(a.key)) later.edit().remove(a.key).apply(); // that is done
     } catch (RuntimeException e) {
       android.util.Log.w("Home", e);
-      Toast.makeText(this, say("Không mở được ", "Could not open ") + a.name, Toast.LENGTH_SHORT).show();
+      Toast.makeText(this, "Could not open " + a.name, Toast.LENGTH_SHORT).show();
     }
   }
   private boolean sending() { return again != null && SystemClock.uptimeMillis() - sent < 3000; }
@@ -459,9 +463,11 @@ public class Home extends Activity {
   private void playAgain() {
     Intent i = sending() ? again : null;
     again = null;
-    if (i != null) ui.postDelayed(() -> { try { startActivity(i); } catch (RuntimeException e) { android.util.Log.w("Home", e); shelf.arrive(); } }, 350);
+    if (i != null) ui.postDelayed(() -> { try { softly(i); } catch (RuntimeException e) { android.util.Log.w("Home", e); shelf.arrive(); } }, 350);
   }
 
+  /** The helper has just been started, and with it the extra storage may have come back. */
+  void admitted() { ui.postDelayed(this::findGames, 800); }
   void redraw() { shelf.look(); shelf.changed(); }
   private String version; // asked once
   String version() {

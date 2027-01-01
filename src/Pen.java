@@ -118,6 +118,32 @@ final class Pen {
   }
   /** A ring open below, filled so far. */
   void gauge(Canvas c, float x, float y, float full, int color) { c.drawArc(x + 3, y - 35, x + 73, y + 35, 135, 270 * full, false, line(color, 7)); }
+  /** Light around a place. */
+  void glow(Canvas c, float x, float y, float big, int color) {
+    if (big <= 0) return;
+    fill(WHITE); p.setShader(new RadialGradient(x, y, big, new int[] {color & 0xFFFFFF | 0x80000000, color & 0xFFFFFF | 0x38000000, color & 0xFFFFFF}, new float[] {0.45f, 0.7f, 1}, Shader.TileMode.CLAMP));
+    c.drawCircle(x, y, big, p);
+    fill(WHITE);
+  }
+  /** A surface that shines in a colour, with two brighter places wandering in it. t in seconds. */
+  void shine(Canvas c, RectF b, float round, int color, double t, float much) {
+    float w = b.width(), h = b.height(), big = Math.max(w * 0.55f, h);
+    block(c, b, round, color & 0xFFFFFF | Math.round(0x52 * much) << 24);
+    for (int i = 0; i < 2; i++) {
+      float x = b.left + w * (0.5f + 0.46f * (float) Math.sin(t * (0.55 + 0.21 * i) + i * 2.4)), y = b.top + h * (0.5f + 0.5f * (float) Math.cos(t * (0.43 + 0.17 * i) + i));
+      fill(WHITE); p.setShader(new RadialGradient(x, y, big, color & 0xFFFFFF | Math.round((i == 0 ? 0xB0 : 0x70) * much) << 24, color & 0xFFFFFF, Shader.TileMode.CLAMP));
+      c.drawRoundRect(b, round, round, p);
+    }
+    fill(WHITE);
+  }
+  /** All colours side by side, the first one being from. */
+  void rainbow(Canvas c, float left, float top, float right, float bottom, float round, float from) {
+    int[] l = new int[13];
+    for (int i = 0; i < l.length; i++) l[i] = Color.HSVToColor(new float[] {(from + i * 30) % 360, 1, 1});
+    fill(WHITE); p.setShader(new LinearGradient(left, 0, right, 0, l, null, Shader.TileMode.CLAMP));
+    c.drawRoundRect(left, top, right, bottom, round, round, p);
+    fill(WHITE);
+  }
   /** One of several to choose from: an open ring, or a blue one with a tick. */
   void choice(Canvas c, float x, float y, float on) {
     c.drawCircle(x, y, 12, line(0x66FFFFFF, 2.6f));
@@ -125,6 +151,15 @@ final class Pen {
     dot(c, x, y, 14 * on, 0xFF3B82F6);
     line(white(on), 3.2f); c.drawLine(x - 5.5f, y + 0.5f, x - 1.5f, y + 4.5f, p); c.drawLine(x - 1.5f, y + 4.5f, x + 6, y - 4.5f, p);
   }
+  /** What is in the layer comes out of nothing at its left, and is a little darker at its foot. k: how far across it is whole. */
+  void melt(Canvas c, RectF b, float k) {
+    fill(0xFF000000); p.setShader(new LinearGradient(0, b.top + b.height() * 0.5f, 0, b.bottom, 8, 0x8C000008, Shader.TileMode.CLAMP)); c.drawRect(b, p);
+    p.setShader(new LinearGradient(b.left, 0, b.left + b.width() * k, 0, new int[] {0, 0x66000000, 0xFF000000}, new float[] {0, 0.5f, 1}, Shader.TileMode.CLAMP));
+    p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN)); c.drawRect(b.left - 200, b.top, b.right, b.bottom, p); p.setXfermode(null);
+    fill(WHITE);
+  }
+  /** The console's button that says yes. */
+  void cross(Canvas c, float x, float y, int color) { line(color, 3.4f); c.drawCircle(x, y, 15, p); c.drawLine(x - 5.5f, y - 5.5f, x + 5.5f, y + 5.5f, p); c.drawLine(x + 5.5f, y - 5.5f, x - 5.5f, y + 5.5f, p); }
   void chevron(Canvas c, float x, float y, int color) { line(color, 4); c.drawLine(x, y - 14, x + 14, y, p); c.drawLine(x + 14, y, x, y + 14, p); }
   void wifi(Canvas c, float x, float y, int color) { line(color, 4); for (int i = 1; i <= 3; i++) c.drawArc(x - i * 7, y - i * 7, x + i * 7, y + i * 7, 225, 90, false, p); dot(c, x, y - 1, 3, color); }
   /** The percent and a battery filled to it, ending at x. */

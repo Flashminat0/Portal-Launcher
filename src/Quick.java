@@ -18,30 +18,31 @@ final class Quick {
 
   String name(int row) {
     switch (row) {
-      case VOLUME: return Home.say("Âm lượng", "Volume");
-      case LIGHT: return Home.say("Độ sáng", "Brightness");
-      case BLUETOOTH: return Home.say("Bluetooth", "Bluetooth");
+      case VOLUME: return "Volume";
+      case LIGHT: return "Brightness";
+      case BLUETOOTH: return "Bluetooth";
       case WIFI: return "Wi-Fi";
-      case MUSIC: return Home.say("Nhạc nền", "Background music");
-      case SOUND: return Home.say("Tiếng khi bấm", "Button sounds");
-      case WALL: return Home.say("Ảnh nền", "Background");
-      case SYNC: return Home.say("Đồng bộ Google Drive", "Sync Google Drive");
-      case SETTINGS: return Home.say("Cài đặt", "Settings");
-      case SLEEP: return Home.say("Tắt màn hình", "Turn screen off");
-      case ABOUT: return Home.say("Cập nhật, thông tin", "Updates & about");
-      case KEYS: return Home.say("Bàn phím tay cầm", "Controller keyboard");
-      case LAMP: return Home.say("Đèn tay cầm", "Controller light");
-      case HOLD: return Home.say("Giữ nút PS để về đây", "Hold PS for home");
-      default: return Home.say("Rung tay cầm", "Controller rumble");
+      case MUSIC: return "Background music";
+      case SOUND: return "Button sounds";
+      case WALL: return "Background";
+      case SYNC: return "Sync Google Drive";
+      case SETTINGS: return "Settings";
+      case SLEEP: return "Turn screen off";
+      case ABOUT: return "Updates & about";
+      case KEYS: return "Controller keyboard";
+      case LAMP: return "Controller light";
+      case HOLD: return "Hold PS for home";
+      default: return "Controller rumble";
     }
   }
   /** The same, short enough for a tile. */
   String brief(int row) {
     switch (row) {
-      case MUSIC: return Home.say("Nhạc nền", "Music");
-      case SOUND: return Home.say("Tiếng bấm", "Sounds");
-      case TOUCH: return Home.say("Rung", "Rumble");
-      case KEYS: return Home.say("Bàn phím", "Keyboard");
+      case MUSIC: return "Music";
+      case SOUND: return "Sounds";
+      case TOUCH: return "Rumble";
+      case LAMP: return "Light";
+      case KEYS: return "Keyboard";
       default: return name(row);
     }
   }
@@ -59,14 +60,14 @@ final class Quick {
   /** Words at the right of a row. */
   String value(int row, boolean online) {
     if (slider(row)) return Math.round(level(row) * 100) + "%";
-    if (row == LIGHT) return Home.say("Bấm để cấp quyền", "Press to allow");
-    if (row == WIFI) return online ? Home.say("Đã nối", "Connected") : Home.say("Chưa nối", "Not connected");
-    if (row == KEYS) return keysChosen() ? Home.say("Đang dùng", "In use") : keysOn() ? Home.say("Bấm để chọn", "Press to choose") : Home.say("Tắt", "Off");
-    if (row == HOLD) return Home.say("Bấm để bật", "Press to turn on");
-    if (toggle(row)) return on(row) ? Home.say("Bật", "On") : Home.say("Tắt", "Off");
+    if (row == LIGHT) return "Press to allow";
+    if (row == WIFI) return online ? "Connected" : "Not connected";
+    if (row == KEYS) return keysChosen() ? "In use" : keysOn() ? "Press to choose" : "Off";
+    if (row == HOLD) return "Press to turn on";
+    if (toggle(row)) return on(row) ? "On" : "Off";
     if (row != BLUETOOTH) return "";
     String s = speaker();
-    return s != null ? s : Home.say("Chưa nối", "Not connected");
+    return s != null ? s : "Not connected";
   }
 
   private final boolean[] has = new boolean[ROWS];
@@ -120,16 +121,14 @@ final class Quick {
     if (row == MUSIC) tune.set(!tune.on);
     else if (row == SOUND) feel.set(!feel.sound, feel.touch);
     else if (row == TOUCH) feel.set(feel.sound, !feel.touch);
-    else if (row == LAMP && !Lamp.openTiles(a))
-      android.widget.Toast.makeText(a, Home.say("Vuốt từ mép trên xuống để thấy nút đèn", "Swipe down from the top for the light tile"), android.widget.Toast.LENGTH_LONG).show();
     else if (row == KEYS && keysOn()) pick();
     else if (row == KEYS) {
       turning = true; go(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
-      android.widget.Toast.makeText(a, Home.say("Bật \"Bàn phím Portal\" rồi quay lại", "Turn on \"Portal Keyboard\", then go back"), android.widget.Toast.LENGTH_LONG).show();
+      android.widget.Toast.makeText(a, "Turn on \"Portal Keyboard\", then go back", android.widget.Toast.LENGTH_LONG).show();
     }
     else if (row == HOLD) {
       go(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-      android.widget.Toast.makeText(a, Home.say("Bật \"Giữ nút PS để về màn hình chính\" rồi quay lại", "Turn on \"Hold PS for home\", then go back"), android.widget.Toast.LENGTH_LONG).show();
+      android.widget.Toast.makeText(a, "Turn on \"Hold PS for home\", then go back", android.widget.Toast.LENGTH_LONG).show();
     }
     else if (row == WIFI) go(new Intent(Settings.ACTION_WIFI_SETTINGS));
     else if (row == BLUETOOTH) go(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));

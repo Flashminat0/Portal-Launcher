@@ -138,7 +138,7 @@ final class Covers {
   }
   private void show(Games.Game g, Bitmap cover) {
     Bitmap t = square(cover);
-    int[] two = Tiles.tints(t);
+    int[] two = Tiles.ofCover(t, g.sys.color);
     ui.post(() -> {
       g.tint = two[0]; g.other = two[1]; if (tiles.get(g.key()) == null) came.put(g.key(), SystemClock.uptimeMillis()); tiles.put(g.key(), t); asked.remove(g.key()); // read again should memory let go of it
       if (g.key().equals(bigKey)) bigKey = null; // read again

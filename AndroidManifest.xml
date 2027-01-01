@@ -2,7 +2,6 @@
   <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
   <uses-permission android:name="android.permission.WRITE_SETTINGS"/> <!-- brightness, only once the player allows it -->
-  <uses-permission android:name="android.permission.EXPAND_STATUS_BAR"/> <!-- to the tile of the controller's light -->
   <uses-permission android:name="android.permission.INTERNET"/> <!-- a newer version of the launcher, and the covers of the games -->
   <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/> <!-- to see the games in ROMs, only once the player allows it -->
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>

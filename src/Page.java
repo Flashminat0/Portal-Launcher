@@ -34,6 +34,8 @@ abstract class Page {
   boolean takesMenu() { return current() != null; }
   /** Whether what is picked may show itself moving behind the page. */
   boolean still() { return !s.bar; }
+  /** Once for every picture: what moves by itself on it. anew: the whole page is drawn anyway. */
+  void still(boolean anew) {}
   /** The top of a page leads to the bar. */
   final int toBar() { s.bar = true; s.barAt = s.tab; return Feel.MOVE; }
   final void come() { s.changed(); }

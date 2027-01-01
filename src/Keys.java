@@ -31,12 +31,11 @@ public final class Keys extends InputMethodService {
 
   private final Handler hand = new Handler(Looper.getMainLooper());
   private final Set<Integer> eaten = new HashSet<>();
-  private final StringBuilder raw = new StringBuilder(); // the letters of the word being typed the Telex way
   private List<List<Key>> rows = new ArrayList<>();
   private Board board; private Feel feel; private SharedPreferences kept;
   private int page, shift, row = 2, col = 5, menuAt; // shift: 0 off, 1 the next letter, 2 all
   private float anchor = -1, px = W / 2, py = H / 2;
-  private boolean telex, many, plain, menu, both, tilt;
+  private boolean many, plain, menu, both, tilt;
   private int selStart, selEnd, action;
   private int hatX, hatY; private Runnable again;
   private SensorManager tiltSensors; private long tiltTime;
@@ -61,17 +60,15 @@ public final class Keys extends InputMethodService {
     many = text && (e.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0;
     action = e.imeOptions & EditorInfo.IME_MASK_ACTION; // the Enter key is its own here, so R2 is always what the box is for
     selStart = e.initialSelStart; selEnd = e.initialSelEnd;
-    telex = kept.getBoolean("telex", "vi".equals(Locale.getDefault().getLanguage())); // asked each time: the language may have changed
-    raw.setLength(0); menu = false; if (!restarting || shift == 1) shift = 0;
+    menu = false; if (!restarting || shift == 1) shift = 0;
     if (!restarting) { eaten.clear(); both = false; page = ABC; row = kind == InputType.TYPE_CLASS_NUMBER || kind == InputType.TYPE_CLASS_PHONE ? 0 : 2; col = 5; anchor = -1; }
     lay(); sentence();
   }
-  @Override public void onFinishInputView(boolean done) { super.onFinishInputView(done); raw.setLength(0); repeat(null); hatX = hatY = 0; still(); }
+  @Override public void onFinishInputView(boolean done) { super.onFinishInputView(done); repeat(null); hatX = hatY = 0; still(); }
   @Override public void onUpdateSelection(int os, int oe, int s, int e, int cs, int ce) {
     super.onUpdateSelection(os, oe, s, e, cs, ce);
     selStart = s; selEnd = e;
-    if (raw.length() > 0 && (cs < 0 ? raw.length() > 1 : s != ce || e != ce)) { InputConnection ic = getCurrentInputConnection(); raw.setLength(0); if (ic != null) ic.finishComposingText(); } // the cursor went elsewhere; at the first letter it is only late news of the space before
-    if (shift < 2 && raw.length() == 0) sentence();
+    if (shift < 2) sentence();
   }
   /** With gestures Android draws a row of its own under a keyboard (close, switch); Circle and the menu do both, so it goes.
    *  The three navigation buttons are the system's and no keyboard can take them away. */
@@ -163,7 +160,7 @@ public final class Keys extends InputMethodService {
       case "down": line(1); break;
       case "menu": feel.play(Feel.OPEN); menu = !menu; menuAt = 0; board.invalidate(); break;
       case "tilt": feel.play(Feel.TAB); if (tilt) still(); else tilt(); board.invalidate(); break;
-      case "voice": { String v = voice(); end(); if (v != null) switchInputMethod(v); break; }
+      case "voice": { String v = voice(); if (v != null) switchInputMethod(v); break; }
       case "done": feel.play(Feel.PRESS); done(); break;
     }
   }
@@ -172,22 +169,13 @@ public final class Keys extends InputMethodService {
     InputConnection ic = getCurrentInputConnection(); if (ic == null) return;
     if (shift > 0) s = show(new Key(0, 0, 0, 0, "=" + s, ""));
     if (shift == 1) shift = 0;
-    if (telex && !plain && page != FACES && s.length() == 1 && Character.isLetter(s.charAt(0))) { raw.append(s); ic.setComposingText(Telex.word(raw.toString()), 1); }
-    else put(s);
+    put(s);
     board.invalidate();
   }
-  private void put(String s) { InputConnection ic = getCurrentInputConnection(); if (ic == null) return; end(); ic.commitText(s, 1); }
-  private void end() { InputConnection ic = getCurrentInputConnection(); if (raw.length() == 0) return; raw.setLength(0); if (ic != null) ic.finishComposingText(); }
+  private void put(String s) { InputConnection ic = getCurrentInputConnection(); if (ic == null) return; ic.commitText(s, 1); }
 
   private void erase() {
     InputConnection ic = getCurrentInputConnection(); if (ic == null) return;
-    if (raw.length() > 0) {
-      // One letter less of what is seen. ponytail: a mark typed after the last letter goes with it, take marks apart if players mind.
-      int want = Telex.word(raw.toString()).length() - 1;
-      do raw.setLength(raw.length() - 1); while (raw.length() > 0 && Telex.word(raw.toString()).length() > want);
-      ic.setComposingText(raw.length() == 0 ? "" : Telex.word(raw.toString()), 1);
-      return;
-    }
     if (selStart != selEnd) ic.commitText("", 1);
     else if (selStart == 0) feel.play(Feel.END);
     else { CharSequence b = ic.getTextBeforeCursor(16, 0); if (b == null || b.length() == 0) sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL); else ic.deleteSurroundingText(b.length() - before(b), 0); }
@@ -197,8 +185,7 @@ public final class Keys extends InputMethodService {
 
   private void step(int way) {
     InputConnection ic = getCurrentInputConnection(); if (ic == null) return;
-    end();
-    CharSequence s = way < 0 ? ic.getTextBeforeCursor(16, 0) : ic.getTextAfterCursor(16, 0);
+        CharSequence s = way < 0 ? ic.getTextBeforeCursor(16, 0) : ic.getTextAfterCursor(16, 0);
     if (s == null || s.length() == 0) { feel.play(Feel.END); return; } // never a key at the edge: it would leave the text box
     int n;
     if (way < 0) n = s.length() - before(s); else { java.text.BreakIterator i = java.text.BreakIterator.getCharacterInstance(); i.setText(s.toString()); n = i.following(0); }
@@ -207,26 +194,24 @@ public final class Keys extends InputMethodService {
   }
   private void line(int way) {
     InputConnection ic = getCurrentInputConnection(); if (ic == null) return;
-    end();
-    CharSequence s = way < 0 ? ic.getTextBeforeCursor(1, 0) : ic.getTextAfterCursor(1, 0);
+        CharSequence s = way < 0 ? ic.getTextBeforeCursor(1, 0) : ic.getTextAfterCursor(1, 0);
     if (s == null || s.length() == 0) { feel.play(Feel.END); return; }
     if (many) { sendDownUpKeyEvents(way < 0 ? KeyEvent.KEYCODE_DPAD_UP : KeyEvent.KEYCODE_DPAD_DOWN); feel.play(Feel.MOVE); return; }
     CharSequence all = way < 0 ? "" : ic.getTextAfterCursor(4000, 0);
     int to = way < 0 ? 0 : selEnd + (all == null ? 0 : all.length()); ic.setSelection(to, to); selStart = selEnd = to; feel.play(Feel.MOVE);
   }
   private void done() {
-    InputConnection ic = getCurrentInputConnection(); end();
-    if (ic != null && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) ic.performEditorAction(action);
+    InputConnection ic = getCurrentInputConnection();     if (ic != null && action != EditorInfo.IME_ACTION_NONE && action != EditorInfo.IME_ACTION_UNSPECIFIED) ic.performEditorAction(action);
     else if (ic != null && !many) sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER);
     if (action != EditorInfo.IME_ACTION_NEXT && action != EditorInfo.IME_ACTION_SEND) requestHideSelf(0);
   }
   private String doneName() {
     switch (action) {
-      case EditorInfo.IME_ACTION_SEND: return say("Gửi", "Send");
-      case EditorInfo.IME_ACTION_SEARCH: return say("Tìm", "Search");
-      case EditorInfo.IME_ACTION_GO: return say("Đi", "Go");
-      case EditorInfo.IME_ACTION_NEXT: return say("Tiếp", "Next");
-      default: return say("Xong", "Done");
+      case EditorInfo.IME_ACTION_SEND: return "Send";
+      case EditorInfo.IME_ACTION_SEARCH: return "Search";
+      case EditorInfo.IME_ACTION_GO: return "Go";
+      case EditorInfo.IME_ACTION_NEXT: return "Next";
+      default: return "Done";
     }
   }
   private void sentence() {
@@ -242,26 +227,23 @@ public final class Keys extends InputMethodService {
   }
 
   private String[] lines() {
-    return new String[] {say("Ngôn ngữ gõ: ", "Typing: ") + (telex ? "Tiếng Việt (Telex)" : "English"),
-        say("Cỡ bàn phím: ", "Size: ") + (size == 0 ? say("thường", "normal") : size == 1 ? say("to", "large") : say("rất to", "largest")), say("Tiếng phím: ", "Key sounds: ") + on(feel.sound), say("Rung nhẹ: ", "Vibration: ") + on(feel.touch),
-        say("Chiều nghiêng: ", "Tilt: ") + (flip == 0 ? say("thường", "normal") : flip == 1 ? say("đảo ngang", "left/right swapped") : flip == 2 ? say("đảo dọc", "up/down swapped") : say("đảo cả hai", "both swapped")),
-        say("Dùng bàn phím khác", "Use another keyboard"), say("Đóng bàn phím", "Close the keyboard")};
+    return new String[] {"Size: " + (size == 0 ? "normal" : size == 1 ? "large" : "largest"), "Key sounds: " + on(feel.sound), "Vibration: " + on(feel.touch),
+        "Tilt: " + (flip == 0 ? "normal" : flip == 1 ? "left/right swapped" : flip == 2 ? "up/down swapped" : "both swapped"),
+        "Use another keyboard", "Close the keyboard"};
   }
   private void choose() {
     feel.play(Feel.PRESS);
     switch (menuAt) {
-      case 0: end(); telex = !telex; kept.edit().putBoolean("telex", telex).apply(); break;
-      case 1: size = (size + 1) % SIZES.length; kept.edit().putInt("size", size).apply(); board.requestLayout(); break;
-      case 2: feel.set(!feel.sound, feel.touch); break;
-      case 3: feel.set(feel.sound, !feel.touch); break;
-      case 4: flip = (flip + 1) % 4; kept.edit().putInt("flip", flip).apply(); break;
-      case 5: menu = false; ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker(); break;
+      case 0: size = (size + 1) % SIZES.length; kept.edit().putInt("size", size).apply(); board.requestLayout(); break;
+      case 1: feel.set(!feel.sound, feel.touch); break;
+      case 2: feel.set(feel.sound, !feel.touch); break;
+      case 3: flip = (flip + 1) % 4; kept.edit().putInt("flip", flip).apply(); break;
+      case 4: menu = false; ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker(); break;
       default: menu = false; requestHideSelf(0);
     }
     board.invalidate();
   }
-  private static String on(boolean b) { return b ? say("bật", "on") : say("tắt", "off"); }
-  private static String say(String vi, String en) { return "vi".equals(Locale.getDefault().getLanguage()) ? vi : en; }
+  private static String on(boolean b) { return b ? "on" : "off"; }
 
   // ---- the controller
 
@@ -276,7 +258,7 @@ public final class Keys extends InputMethodService {
       case KeyEvent.KEYCODE_DPAD_DOWN: move(0, 1); break;
       case KeyEvent.KEYCODE_BUTTON_A: case KeyEvent.KEYCODE_DPAD_CENTER:
         if (menu) { if (first) choose(); } else { String id = now().id; if (first || id.equals("erase") || id.equals("left") || id.equals("right")) press(id); } break;
-      case KeyEvent.KEYCODE_BUTTON_B: if (menu) { menu = false; feel.play(Feel.BACK); board.invalidate(); } else { feel.play(Feel.BACK); end(); requestHideSelf(0); } break;
+      case KeyEvent.KEYCODE_BUTTON_B: if (menu) { menu = false; feel.play(Feel.BACK); board.invalidate(); } else { feel.play(Feel.BACK); requestHideSelf(0); } break;
       case KeyEvent.KEYCODE_BUTTON_X: if (!menu) press("erase"); break;
       case KeyEvent.KEYCODE_BUTTON_Y: if (!menu) press("space"); break;
       case KeyEvent.KEYCODE_BUTTON_L1: if (!menu) press("left"); break;
@@ -375,7 +357,6 @@ public final class Keys extends InputMethodService {
       fill(c, 0, 0, W, 61, 0xFF202127);
       fill(c, 0, 325, W, H, 0xFF26272D);
       fill(c, 233, 325, 579, 380, 0xFF33343B);
-      text(c, telex && !plain ? "Tiếng Việt" : "English", W - 20, 40, 22, light, 0x80FFFFFF, Paint.Align.RIGHT);
       p.setColor(0xFF14151A); p.setStrokeWidth(1.5f); c.drawLine(0, 380, W, 380, p);
       for (int y = 0; y < rows.size(); y++) for (int x = 0; x < rows.get(y).size(); x++) {
         Key k = rows.get(y).get(x); boolean on = y == row && x == col && !menu;

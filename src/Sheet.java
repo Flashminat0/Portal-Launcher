@@ -38,6 +38,8 @@ abstract class Sheet {
     frame(b);
     if (!b.contains(x, y)) s.back();
   }
+  /** It is closed, by whatever way. */
+  void gone() {}
   /** A finger drawn over it. */
   void slide(float x, float y) {}
 

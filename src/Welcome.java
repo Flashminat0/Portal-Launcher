@@ -35,7 +35,7 @@ final class Welcome {
   void done() { scenes = new ArrayList<>(); }
   boolean goesOn(int key) { return game != null && (key == KeyEvent.KEYCODE_BUTTON_A || key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER); }
   boolean goesOn(float x, float y) { return game != null && card.contains(x, y); }
-  String spoken() { return game == null ? Home.say("Nhấn nút bất kỳ để bắt đầu", "Press any button to start") : Home.say("Bạn đang chơi ", "You were playing ") + name + Home.say(". Nhấn X để chơi tiếp, nút khác để về màn hình chính", ". Press Cross to continue, any other button for home"); }
+  String spoken() { return game == null ? "Press any button to start" : "You were playing " + name + ". Press Cross to continue, any other button for home"; }
 
   /** For a picture 1920 wide, now seconds after the wake. plain is what lies behind when there is no game. */
   void draw(Canvas c, float tall, float now, double clock, Bitmap plain) {
@@ -48,7 +48,7 @@ final class Welcome {
     else c.drawBitmap(back, null, r, p);
     silk.draw(c, p, tall, clock, 1 - 0.35f * seen);
     time(c, in, late);
-    if (game == null) { logo(c, 960, tall - 300, 1, now, late); text(c, Home.say("Nhấn nút bất kỳ để bắt đầu", "Press any button to start"), 960, tall - 130, 30, Typeface.DEFAULT, 0xC8, late, Paint.Align.CENTER); return; }
+    if (game == null) { logo(c, 960, tall - 300, 1, now, late); text(c, "Press any button to start", 960, tall - 130, 30, Typeface.DEFAULT, 0xC8, late, Paint.Align.CENTER); return; }
 
     float s = 248, x = 96, y = tall - 96 - s + 30 * (1 - late);
     card.set(x - 30, y - 30, 1300, tall - 60);
@@ -59,7 +59,7 @@ final class Welcome {
     Matrix m = new Matrix(); m.setRectToRect(new RectF(0, 0, b.getWidth(), b.getHeight()), r, Matrix.ScaleToFit.FILL); art.setLocalMatrix(m);
     p.setColor(0xFFFFFFFF); p.setShader(art); p.setAlpha(Math.round(255 * late)); c.drawRoundRect(r, 25, 25, p); p.setShader(null);
     x += s + 44;
-    text(c, Home.say("Bạn đang chơi", "You were playing"), x, y + 46, 28, Typeface.DEFAULT, 0xB3, late, Paint.Align.LEFT);
+    text(c, "You were playing", x, y + 46, 28, Typeface.DEFAULT, 0xB3, late, Paint.Align.LEFT);
     p.setTypeface(medium); p.setTextSize(54);
     String n = name; while (n.length() > 4 && p.measureText(n) > 1130) n = n.substring(0, n.length() - 2).trim() + "…";
     text(c, n, x, y + 108, 54, medium, 0xFF, late, Paint.Align.LEFT);
@@ -69,17 +69,17 @@ final class Welcome {
     p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3.4f); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(0xFFFFFFFF); p.setAlpha(Math.round(255 * late));
     c.drawCircle(x + 22, cy, 21, p); c.drawLine(x + 14.5f, cy - 7.5f, x + 29.5f, cy + 7.5f, p); c.drawLine(x + 29.5f, cy - 7.5f, x + 14.5f, cy + 7.5f, p);
     p.setStyle(Paint.Style.FILL); p.setStrokeCap(Paint.Cap.BUTT);
-    text(c, Home.say("Chơi tiếp", "Continue"), x + 58, cy + 10, 30, medium, 0xFF, late, Paint.Align.LEFT);
+    text(c, "Continue", x + 58, cy + 10, 30, medium, 0xFF, late, Paint.Align.LEFT);
     // and the PS button, beating
     logo(c, 1764, tall - 158, 0.62f, now, late);
-    text(c, Home.say("Màn hình chính", "Home"), 1764, tall - 66, 26, Typeface.DEFAULT, 0xC8, late, Paint.Align.CENTER);
+    text(c, "Home", 1764, tall - 66, 26, Typeface.DEFAULT, 0xC8, late, Paint.Align.CENTER);
   }
   /** At the left over a game, else in the middle. */
   private void time(Canvas c, float in, float late) {
     String t = android.text.format.DateFormat.getTimeFormat(context).format(new Date()), half = "";
     int cut = t.lastIndexOf(' '); if (cut < 0) cut = t.lastIndexOf('\u202f');
     if (cut > 0) { half = t.substring(cut + 1); t = t.substring(0, cut); }
-    String day = new java.text.SimpleDateFormat(Home.say("EEEE, d 'tháng' M", "EEEE, d MMMM"), Home.vi() ? new Locale("vi") : Locale.ENGLISH).format(new Date());
+    String day = new java.text.SimpleDateFormat("EEEE, d MMMM", Locale.ENGLISH).format(new Date());
     boolean mid = game == null;
     p.setTypeface(thin); p.setTextSize(210); p.setLetterSpacing(-0.03f); p.setTextAlign(Paint.Align.LEFT);
     float w = p.measureText(t), small = 0;

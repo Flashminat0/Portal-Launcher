@@ -20,12 +20,12 @@ final class Updater {
   /** A build under another name has its own code: the original's releases would undo it. */
   private boolean original() { return home.getPackageName().equals("com.kyozx.portalhome"); }
 
-  private static String start() { return Home.say("Kiểm tra cập nhật", "Check for updates"); }
+  private static String start() { return "Check for updates"; }
   void reset() {
-    if (!original()) { label = Home.say("Bản riêng, không tự cập nhật", "A build of your own, without updates"); return; }
+    if (!original()) { label = "A build of your own, without updates"; return; }
     if (busy) return;
     if (url == null && waiting() != null) { url = kept().getString("url", null); found = waiting(); }
-    label = url == null ? start() : Home.say("Cập nhật lên bản ", "Update to ") + found;
+    label = url == null ? start() : "Update to " + found;
   }
 
   private static final long DAY = 24 * 3600_000L;
@@ -45,15 +45,15 @@ final class Updater {
   void press() {
     if (busy || !original()) return;
     busy = true;
-    if (url == null) { label = Home.say("Đang kiểm tra…", "Checking…"); run(this::check); }
-    else { label = Home.say("Đang tải…", "Downloading…"); run(this::install); }
+    if (url == null) { label = "Checking…"; run(this::check); }
+    else { label = "Downloading…"; run(this::install); }
   }
 
   private interface Work { void go() throws Exception; }
   private void run(Work w) {
     new Thread(() -> {
       try { w.go(); }
-      catch (Exception e) { url = null; say(false, Home.say("Không kết nối được, bấm để thử lại", "Could not connect, press to try again")); }
+      catch (Exception e) { url = null; say(false, "Could not connect, press to try again"); }
     }).start();
   }
   private void say(boolean still, String s) { home.runOnUiThread(() -> { busy = still; label = s; home.redraw(); }); }
@@ -81,9 +81,9 @@ final class Updater {
   }
   private void check() throws Exception {
     String[] n = ask();
-    if (n == null) { say(false, Home.say("Bạn đang dùng bản mới nhất", "You have the latest version")); return; }
+    if (n == null) { say(false, "You have the latest version"); return; }
     url = n[1]; found = n[0];
-    say(false, Home.say("Cập nhật lên bản ", "Update to ") + found);
+    say(false, "Update to " + found);
   }
 
   static boolean newer(String a, String b) {
@@ -119,7 +119,7 @@ final class Updater {
     @Override public void onReceive(Context x, Intent i) {
       int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
       if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-        say(false, Home.say("Cập nhật lên bản ", "Update to ") + found);
+        say(false, "Update to " + found);
         home.startActivity(i.getParcelableExtra(Intent.EXTRA_INTENT));
         return;
       }
@@ -127,7 +127,7 @@ final class Updater {
       if (st == PackageInstaller.STATUS_FAILURE_ABORTED) return; // the player said no: the button still offers it
       url = null;
       say(false, st == PackageInstaller.STATUS_FAILURE_CONFLICT || st == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE
-          ? Home.say("Bản này khác khóa ký, không cài đè được", "Signed with another key, cannot update") : Home.say("Chưa cài được, bấm để thử lại", "Not installed, press to try again"));
+          ? "Signed with another key, cannot update" : "Not installed, press to try again");
     }
   };
 }

@@ -1,4 +1,0 @@
-<resources><string name="app">Portal Launcher</string><string name="quiet">Không tự mở app</string>  <string name="keys">Bàn phím Portal</string>
-  <string name="hold">Giữ nút PS để về màn hình chính</string>
-  <string name="hold_what">Giữ nút PS để về màn hình chính từ mọi app. Chỉ xem nút PS; không đọc gì trên màn hình.</string>
-</resources>

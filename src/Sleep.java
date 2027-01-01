@@ -11,7 +11,7 @@ public class Sleep extends DeviceAdminReceiver {
     static void now(Activity a) {
         if (allowed(a)) { a.getSystemService(DevicePolicyManager.class).lockNow(); return; }
         try { a.startActivity(new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, new ComponentName(a, Sleep.class))
-            .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, Home.say("Chỉ dùng để tắt màn hình từ màn hình chính.", "Only used to turn the screen off from the home screen."))); }
+            .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Only used to turn the screen off from the home screen.")); }
         catch (ActivityNotFoundException e) { Home.missing(a); }
     }
 }

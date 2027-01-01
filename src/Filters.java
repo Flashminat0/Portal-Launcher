@@ -17,7 +17,7 @@ final class Filters extends Sheet {
     for (int i : new int[] {Library.ALL, Library.HERE, Library.AWAY, Library.LOVED, Library.LATER}) if (h.drive.linked() || i != Library.HERE && i != Library.AWAY) { rows.add(new Row(SHOW, i, Library.shows(i), y)); y += H; }
     second = y += 74;
     for (int i : new int[] {Library.NAME, Library.RECENT, Library.RATED, Library.LARGE}) if (i != Library.RATED || h.ratings.on()) { rows.add(new Row(ORDER, i, Library.orders(i), y)); y += H; }
-    if (h.drive.linked()) rows.add(new Row(SYNC, 0, Home.say("Đồng bộ Drive ngay", "Sync Drive now"), y + 34));
+    if (h.drive.linked()) rows.add(new Row(SYNC, 0, "Sync Drive now", y + 34));
     for (Row r : rows) { dots.put(r, m.new Spring(24, 0.004f)); if (chosen(r) && r.kind == SHOW) at = rows.indexOf(r); }
   }
   private boolean chosen(Row r) { return r.kind == SHOW ? r.value == of.show() : r.kind == ORDER && r.value == of.order(); }
@@ -27,7 +27,7 @@ final class Filters extends Sheet {
   @Override void frame(RectF to) { to.set(LEFT, 0, 1920, s.tall); }
   @Override int shade() { return 0x38; } // the list stays to be seen
   @Override float slides() { return 1920 - LEFT; }
-  @Override String spoken() { Row r = rows.get(at); return r.name + (chosen(r) ? Home.say(", đang chọn", ", chosen") : ""); }
+  @Override String spoken() { Row r = rows.get(at); return r.name + (chosen(r) ? ", chosen" : ""); }
   @Override void press(int i) {
     Row r = rows.get(i);
     if (r.kind == SYNC) { s.close(); h.syncNow(); s.changed(); return; }
@@ -37,9 +37,9 @@ final class Filters extends Sheet {
   }
   @Override void paint(Canvas c) {
     pen.block(c, LEFT, -40, 1980, s.tall + 40, 36, 0xF5181B26);
-    pen.text(c, Home.say("Lọc và xếp", "Filter and sort"), X, 104, 38, Pen.MEDIUM, Pen.WHITE);
-    pen.text(c, Home.say("Hiện", "Show"), X, 190, 24, Pen.PLAIN, 0x99FFFFFF);
-    pen.text(c, Home.say("Xếp theo", "Sort by"), X, second - 22, 24, Pen.PLAIN, 0x99FFFFFF);
+    pen.text(c, "Filter and sort", X, 104, 38, Pen.MEDIUM, Pen.WHITE);
+    pen.text(c, "Show", X, 190, 24, Pen.PLAIN, 0x99FFFFFF);
+    pen.text(c, "Sort by", X, second - 22, 24, Pen.PLAIN, 0x99FFFFFF);
     mark(c, 4, 14, 0x1FFFFFFF);
     for (int i = 0; i < rows.size(); i++) {
       Row r = rows.get(i);
