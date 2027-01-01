@@ -27,13 +27,14 @@ final class Feel {
 
   volatile boolean sound, touch;
   private final android.content.SharedPreferences kept;
+  private final android.content.SharedPreferences.OnSharedPreferenceChangeListener heard = (p, k) -> read(); // the keyboard and the home screen each have one of these
 
   Feel(android.content.Context c) {
     kept = c.getSharedPreferences("feel", 0);
-    sound = kept.getBoolean("sound", true);
-    touch = kept.getBoolean("touch", true);
+    read(); kept.registerOnSharedPreferenceChangeListener(heard);
     one.execute(() -> { for (int i = 0; i < TONES.length; i++) tracks[i] = track(TONES[i]); });
   }
+  private void read() { sound = kept.getBoolean("sound", true); touch = kept.getBoolean("touch", true); }
   void set(boolean s, boolean t) { sound = s; touch = t; kept.edit().putBoolean("sound", s).putBoolean("touch", t).apply(); }
 
   void play(int what) {
@@ -53,7 +54,7 @@ final class Feel {
     one.schedule(() -> { if (mine == turn[what] && t.getState() == AudioTrack.STATE_INITIALIZED) t.stop(); }, t.getBufferSizeInFrames() * 1000L / RATE + 120, TimeUnit.MILLISECONDS);
   }
 
-  void close() { one.execute(() -> { for (AudioTrack t : tracks) if (t != null) t.release(); one.shutdownNow(); }); }
+  void close() { kept.unregisterOnSharedPreferenceChangeListener(heard); one.execute(() -> { for (AudioTrack t : tracks) if (t != null) t.release(); one.shutdownNow(); }); }
 
   private static void touch(int ms, int strength) {
     for (int id : InputDevice.getDeviceIds()) {

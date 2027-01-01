@@ -163,7 +163,7 @@ Turn it on once: quick controls, **Controller keyboard**, switch on **Portal Key
 | R2 | Send, Search or Done |
 | L3 / R3 | Emoji / letters, signs, accents |
 | L3 + R3 | Point by tilting the Portal |
-| Options | Size, sounds, vibration, tilt direction |
+| Options | Width, size, sounds, vibration, tilt direction |
 
 ![The controller keyboard](docs/portal-keyboard.jpg)
 

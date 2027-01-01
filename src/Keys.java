@@ -19,7 +19,7 @@ public final class Keys extends InputMethodService {
       {"1234567890@", "!?#$%&*()-_", "+=/\\|<>[]{}", "~`^\"':;,.€£"},
       {"àáâãäåæāăąç", "èéêëēęìíîïī", "ñòóôõöøœōơđ", "ùúûüūưýÿßżź"}};
   private static final String[] EMOJI = ("😀 😂 🤣 😊 😍 😘 😎 🤔 😅 😭 😡 🥰 😜 🤩 😴 😱 😢 😤 🙄 😏 🥲 🤯 👍 👎 👏 🙏 💪 👌 ✌️ 🤝 👋 🫶 ❤️ 💔 🔥 ✨ 🎉 🎮 🏆 ⚡ 💯 💀 👀 ✅").split(" ");
-  private static final float W = 869, H = 436; // the console's own measures at 1080 lines
+  private static final float W = 869, H = 436, LINE = 44; // the console's own measures at 1080 lines, and a line of the menu
   private static final float[] SIZES = {1.15f, 1.35f, 1.5f}; // knob: how much larger here; the big ones are for fingers
   private static final long AGAIN_FIRST = 380, AGAIN = 85;
 
@@ -34,7 +34,7 @@ public final class Keys extends InputMethodService {
   private List<List<Key>> rows = new ArrayList<>();
   private Board board; private Feel feel; private SharedPreferences kept;
   private int page, shift, row = 2, col = 5, menuAt; // shift: 0 off, 1 the next letter, 2 all
-  private float anchor = -1, px = W / 2, py = H / 2;
+  private float anchor = -1, wide = W, px = W / 2, py = H / 2; // wide: as far as the keys reach, in the same measures
   private boolean many, plain, menu, both, tilt;
   private int selStart, selEnd, action;
   private int hatX, hatY; private Runnable again;
@@ -43,7 +43,7 @@ public final class Keys extends InputMethodService {
   @Override public void onCreate() {
     super.onCreate();
     kept = getSharedPreferences("keys", 0);
-    flip = kept.getInt("flip", 0); size = Math.min(kept.getInt("size", 0), SIZES.length - 1);
+    flip = kept.getInt("flip", 0); size = Math.min(kept.getInt("size", 0), SIZES.length - 1); full = kept.getBoolean("full", true);
     feel = new Feel(this);
   }
   @Override public void onDestroy() { still(); feel.close(); super.onDestroy(); }
@@ -99,21 +99,23 @@ public final class Keys extends InputMethodService {
     else for (int y = 0; y < 4; y++) { List<Key> l = new ArrayList<>(); for (int x = 0; x < 11; x++) l.add(cell(x, y, "" + PAGES[page][y].charAt(x))); rows.add(l); }
     float a = 325, b = 380;
     List<Key> l = new ArrayList<>();
-    if (many) { l.add(new Key(0, a, 117, b, "faces", "L3")); l.add(new Key(117, a, 233, b, "shift", "L2")); } else l.add(new Key(0, a, 233, b, "shift", "L2"));
-    l.add(new Key(233, a, 348, b, "abc", "")); l.add(new Key(348, a, 464, b, "signs", "")); l.add(new Key(464, a, 579, b, "accents", "R3"));
-    if (many) { l.add(new Key(579, a, 637, b, "enter", "")); l.add(new Key(637, a, 755, b, "space", "△")); l.add(new Key(755, a, W, b, "erase", "□")); }
-    else { l.add(new Key(579, a, 725, b, "space", "△")); l.add(new Key(725, a, W, b, "erase", "□")); }
+    if (many) { l.add(key(0, a, 117, b, "faces", "L3")); l.add(key(117, a, 233, b, "shift", "L2")); } else l.add(key(0, a, 233, b, "shift", "L2"));
+    l.add(key(233, a, 348, b, "abc", "")); l.add(key(348, a, 464, b, "signs", "")); l.add(key(464, a, 579, b, "accents", "R3"));
+    if (many) { l.add(key(579, a, 637, b, "enter", "")); l.add(key(637, a, 755, b, "space", "△")); l.add(key(755, a, W, b, "erase", "□")); }
+    else { l.add(key(579, a, 725, b, "space", "△")); l.add(key(725, a, W, b, "erase", "□")); }
     rows.add(l);
     l = new ArrayList<>(); a = 380; b = H;
-    l.add(new Key(0, a, 58, b, "left", "L1")); l.add(new Key(58, a, 117, b, "right", "R1")); l.add(new Key(117, a, 174, b, "up", "")); l.add(new Key(174, a, 233, b, "down", ""));
-    if (many && voice() != null) { l.add(new Key(233, a, 348, b, "menu", "≡")); l.add(new Key(348, a, 464, b, "tilt", "L3+R3")); l.add(new Key(464, a, 579, b, "voice", "")); }
-    else { l.add(new Key(233, a, 406, b, "menu", "≡")); l.add(new Key(406, a, 579, b, "tilt", "L3+R3")); }
-    l.add(new Key(579, a, W, b, "done", "R2"));
+    l.add(key(0, a, 58, b, "left", "L1")); l.add(key(58, a, 117, b, "right", "R1")); l.add(key(117, a, 174, b, "up", "")); l.add(key(174, a, 233, b, "down", ""));
+    if (many && voice() != null) { l.add(key(233, a, 348, b, "menu", "≡")); l.add(key(348, a, 464, b, "tilt", "L3+R3")); l.add(key(464, a, 579, b, "voice", "")); }
+    else { l.add(key(233, a, 406, b, "menu", "≡")); l.add(key(406, a, 579, b, "tilt", "L3+R3")); }
+    l.add(key(579, a, W, b, "done", "R2"));
     rows.add(l);
     col = Math.min(col, rows.get(row).size() - 1);
     if (board != null) board.invalidate();
   }
-  private static Key cell(int x, int y, String s) { float l = 24.5f + x * 74.6f, t = 63 + y * 64; return new Key(l + 5, t, l + 69, t + 64, "=" + s, ""); }
+  private Key cell(int x, int y, String s) { float one = (wide - 48.4f) / 11, l = 24.5f + x * one, t = 63 + y * 64; return new Key(l + 5, t, l + one - 5.6f, t + 64, "=" + s, ""); }
+  /** A key of the lower rows, which share the whole width. */
+  private Key key(float l, float t, float r, float b, String id, String hint) { float k = wide / W; return new Key(l * k, t, r * k, b, id, hint); }
   private Key now() { return rows.get(row).get(col); }
 
   private String show(Key k) {
@@ -227,18 +229,19 @@ public final class Keys extends InputMethodService {
   }
 
   private String[] lines() {
-    return new String[] {"Size: " + (size == 0 ? "normal" : size == 1 ? "large" : "largest"), "Key sounds: " + on(feel.sound), "Vibration: " + on(feel.touch),
+    return new String[] {"Width: " + (full ? "full" : "compact"), "Size: " + (size == 0 ? "normal" : size == 1 ? "large" : "largest"), "Key sounds: " + on(feel.sound), "Vibration: " + on(feel.touch),
         "Tilt: " + (flip == 0 ? "normal" : flip == 1 ? "left/right swapped" : flip == 2 ? "up/down swapped" : "both swapped"),
         "Use another keyboard", "Close the keyboard"};
   }
   private void choose() {
     feel.play(Feel.PRESS);
     switch (menuAt) {
-      case 0: size = (size + 1) % SIZES.length; kept.edit().putInt("size", size).apply(); board.requestLayout(); break;
-      case 1: feel.set(!feel.sound, feel.touch); break;
-      case 2: feel.set(feel.sound, !feel.touch); break;
-      case 3: flip = (flip + 1) % 4; kept.edit().putInt("flip", flip).apply(); break;
-      case 4: menu = false; ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker(); break;
+      case 0: full = !full; kept.edit().putBoolean("full", full).apply(); board.requestLayout(); break;
+      case 1: size = (size + 1) % SIZES.length; kept.edit().putInt("size", size).apply(); board.requestLayout(); break;
+      case 2: feel.set(!feel.sound, feel.touch); break;
+      case 3: feel.set(feel.sound, !feel.touch); break;
+      case 4: flip = (flip + 1) % 4; kept.edit().putInt("flip", flip).apply(); break;
+      case 5: menu = false; ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker(); break;
       default: menu = false; requestHideSelf(0);
     }
     board.invalidate();
@@ -302,7 +305,7 @@ public final class Keys extends InputMethodService {
   // ---- pointing by turning the Portal
 
   private final Aim aim = new Aim(); private long holdUntil;
-  private int size; private int flip; // which ways go the other way: 1 across, 2 up and down
+  private int size; private boolean full; private int flip; // which ways go the other way: 1 across, 2 up and down
   private final SensorEventListener turned = new SensorEventListener() {
     @Override public void onSensorChanged(SensorEvent e) {
       if (e.sensor.getType() == Sensor.TYPE_ACCELEROMETER) { aim.gravity(e.values[0], e.values[1], e.values[2]); return; }
@@ -310,7 +313,7 @@ public final class Keys extends InputMethodService {
       if (dt <= 0 || dt > .2f) return;
       aim.turn(e.values[0], e.values[1], e.values[2], dt);
       if (menu || SystemClock.uptimeMillis() < holdUntil) return;
-      px = Math.max(0, Math.min(W, px + aim.dx * ((flip & 1) == 0 ? -1 : 1))); py = Math.max(64, Math.min(H - 1, py + aim.dy * ((flip & 2) == 0 ? -1 : 1)));
+      px = Math.max(0, Math.min(wide, px + aim.dx * wide / W * ((flip & 1) == 0 ? -1 : 1))); py = Math.max(64, Math.min(H - 1, py + aim.dy * ((flip & 2) == 0 ? -1 : 1)));
       RectF in = now().r;
       if (px < in.left - 12 || px > in.right + 12 || py < in.top - 8 || py > in.bottom + 8) // a key is left only for good, so none flickers at its edge
         for (int y = 0; y < rows.size(); y++) for (int x = 0; x < rows.get(y).size(); x++) {
@@ -328,7 +331,7 @@ public final class Keys extends InputMethodService {
       Sensor g = d.getSensorManager().getDefaultSensor(Sensor.TYPE_GYROSCOPE); if (g == null) continue;
       tiltSensors = d.getSensorManager(); tiltTime = 0; aim.start(); tilt = tiltSensors.registerListener(turned, g, 8000);
       Sensor down = tiltSensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER); if (down != null) tiltSensors.registerListener(turned, down, 20000); else aim.gravity(0, 1, 0);
-      if (tilt) { px = W / 2; py = 193; row = 2; col = near(rows.get(2), px); anchor = -1; return; } // always from the middle of the letters
+      if (tilt) { px = wide / 2; py = 193; row = 2; col = near(rows.get(2), px); anchor = -1; return; } // always from the middle of the letters
     }
     feel.play(Feel.END);
   }
@@ -347,17 +350,21 @@ public final class Keys extends InputMethodService {
     void alone(boolean b) { if (b != alone) { alone = b; requestLayout(); invalidate(); } }
     private int foot() { return alone ? Math.min(foot, Math.round(20 * getResources().getDisplayMetrics().density)) : foot; }
     private float scale() { return SIZES[size] * Math.min(getResources().getDisplayMetrics().widthPixels / 1920f, getResources().getDisplayMetrics().heightPixels / 1000f); }
-    Rect box() { float s = scale(); int l = Math.round((getWidth() - W * s) / 2), t = getHeight() - foot() - Math.round(H * s); return new Rect(l, t, l + Math.round(W * s), getHeight() - foot()); }
-    @Override protected void onMeasure(int w, int h) { setMeasuredDimension(MeasureSpec.getSize(w), Math.round(H * scale()) + foot()); }
+    Rect box() { float s = scale(); int l = Math.round((getWidth() - wide * s) / 2), t = getHeight() - foot() - Math.round(H * s); return new Rect(l, t, l + Math.round(wide * s), getHeight() - foot()); }
+    @Override protected void onMeasure(int w, int h) {
+      float to = full ? Math.max(W, MeasureSpec.getSize(w) / scale()) : W;
+      if (to != wide) { wide = to; lay(); anchor = -1; px = now().r.centerX(); }
+      setMeasuredDimension(MeasureSpec.getSize(w), Math.round(H * scale()) + foot());
+    }
 
     @Override protected void onDraw(Canvas c) {
       Rect b = box(); c.translate(b.left, b.top); c.scale(scale(), scale());
       p.setStyle(Paint.Style.FILL);
-      p.setColor(0xFFFFFFFF); p.setShader(new LinearGradient(0, 0, W, H, 0xFF1B1C21, 0xFF0D0E14, Shader.TileMode.CLAMP)); c.drawRect(0, 0, W, H, p); p.setShader(null);
-      fill(c, 0, 0, W, 61, 0xFF202127);
-      fill(c, 0, 325, W, H, 0xFF26272D);
-      fill(c, 233, 325, 579, 380, 0xFF33343B);
-      p.setColor(0xFF14151A); p.setStrokeWidth(1.5f); c.drawLine(0, 380, W, 380, p);
+      p.setColor(0xFFFFFFFF); p.setShader(new LinearGradient(0, 0, wide, H, 0xFF1B1C21, 0xFF0D0E14, Shader.TileMode.CLAMP)); c.drawRect(0, 0, wide, H, p); p.setShader(null);
+      fill(c, 0, 0, wide, 61, 0xFF202127);
+      fill(c, 0, 325, wide, H, 0xFF26272D);
+      fill(c, 233 * wide / W, 325, 579 * wide / W, 380, 0xFF33343B);
+      p.setColor(0xFF14151A); p.setStrokeWidth(1.5f); c.drawLine(0, 380, wide, 380, p);
       for (int y = 0; y < rows.size(); y++) for (int x = 0; x < rows.get(y).size(); x++) {
         Key k = rows.get(y).get(x); boolean on = y == row && x == col && !menu;
         if (!k.letter() && x > 0 && !k.id.equals("signs") && !k.id.equals("accents")) { p.setColor(0xFF14151A); c.drawLine(k.r.left, k.r.top, k.r.left, k.r.bottom, p); }
@@ -368,14 +375,19 @@ public final class Keys extends InputMethodService {
       }
       if (tilt) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); p.setColor(0xE6FFFFFF); c.drawCircle(px, py, 29, p); p.setStyle(Paint.Style.FILL); }
       if (menu) {
-        String[] l = lines(); float t = 325 - l.length * 45 - 8;
-        p.setColor(0xFF2B2C33); c.drawRoundRect(120, t - 8, 640, 325, 8, 8, p);
+        String[] l = lines(); float t = 325 - l.length * LINE - 8, x = menuX();
+        p.setColor(0xFF2B2C33); c.drawRoundRect(x, t - 8, x + 520, 325, 8, 8, p);
         for (int i = 0; i < l.length; i++) {
-          if (i == menuAt) { p.setColor(0xFF4A4C58); c.drawRoundRect(128, t + i * 45, 632, t + i * 45 + 43, 5, 5, p); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(0xCCFFFFFF); c.drawRoundRect(128, t + i * 45, 632, t + i * 45 + 43, 5, 5, p); p.setStyle(Paint.Style.FILL); }
-          text(c, l[i], 150, t + i * 45 + 31, 25, Typeface.DEFAULT, 0xFFF2F2F5, Paint.Align.LEFT);
+          float y = t + i * LINE;
+          if (i == menuAt) {
+            p.setColor(0xFF4A4C58); c.drawRoundRect(x + 8, y, x + 512, y + LINE - 2, 5, 5, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(0xCCFFFFFF); c.drawRoundRect(x + 8, y, x + 512, y + LINE - 2, 5, 5, p); p.setStyle(Paint.Style.FILL);
+          }
+          text(c, l[i], x + 30, y + 30, 25, Typeface.DEFAULT, 0xFFF2F2F5, Paint.Align.LEFT);
         }
       }
     }
+    private float menuX() { return 380 * wide / W - 260; } // over its key
     private void focus(Canvas c, Key k) {
       RectF r = k.r; p.setColor(0xFFFFFFFF); p.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom, 0xFF5A5C6A, 0xFF3A3B46, Shader.TileMode.CLAMP)); c.drawRoundRect(r, 4, 4, p); p.setShader(null);
       p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.2f); p.setColor(0xE6D8DAE6); c.drawRoundRect(r.left + 1, r.top + 1, r.right - 1, r.bottom - 1, 4, 4, p); p.setStyle(Paint.Style.FILL);
@@ -432,7 +444,7 @@ public final class Keys extends InputMethodService {
       if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { repeat(null); return true; }
       if (a != MotionEvent.ACTION_DOWN && a != MotionEvent.ACTION_POINTER_DOWN) return true;
       Rect b = box(); int f = e.getActionIndex(); float x = (e.getX(f) - b.left) / scale(), y = (e.getY(f) - b.top) / scale();
-      if (menu) { int n = lines().length; float t = 325 - n * 45 - 8; int i = (int) Math.floor((y - t) / 45); if (x >= 120 && x <= 640 && i >= 0 && i < n) { menuAt = i; choose(); } else { menu = false; invalidate(); } return true; }
+      if (menu) { int n = lines().length; float t = 325 - n * LINE - 8, l = menuX(); int i = (int) Math.floor((y - t) / LINE); if (x >= l && x <= l + 520 && i >= 0 && i < n) { menuAt = i; choose(); } else { menu = false; invalidate(); } return true; }
       for (int i = 0; i < rows.size(); i++) for (int j = 0; j < rows.get(i).size(); j++) {
         Key k = rows.get(i).get(j); RectF r = k.r;
         if (x < r.left - 6 || x >= r.right + 6 || y < r.top || y >= r.bottom) continue;
