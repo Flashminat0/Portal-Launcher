@@ -103,7 +103,7 @@ public class Home extends Activity {
     covers.again();
     sort();
     findGames();
-    ui.removeCallbacks(keepSaves); ui.postDelayed(keepSaves, 12_000); // RetroArch writes a game's save within ten seconds
+    tries = 0; ui.removeCallbacks(keepSaves); ui.postDelayed(keepSaves, 12_000); // RetroArch writes a game's save within ten seconds
     shelf.woke();
     if (opened) { opened = false; shelf.home(); }
   }
@@ -292,8 +292,11 @@ public class Home extends Activity {
     @Override public void failed(Games.Game g, String why) { moved(); shelf.notice(g.title, why, Shelf.NOTE_GAME); }
     @Override public void cleared(String title) { findGames(); shelf.notice(title, say("Đã xóa khỏi máy để lấy chỗ", "Removed from the Portal to make room"), Shelf.NOTE_GAME); }
     @Override public void saved(int down, String failed) {
-      if (failed != null) { if (!failed.equals(trouble)) shelf.notice(say("Chưa đồng bộ được save", "Saves not synced"), failed, Shelf.NOTE_GAME); } // the same trouble is told once
-      else shelf.notice(say("Save đã cập nhật", "Saves updated"), down + say(" save từ Google Drive", down == 1 ? " save from Google Drive" : " saves from Google Drive"), Shelf.NOTE_GAME);
+      if (failed != null) {
+        if (++tries < 3) { ui.removeCallbacks(keepSaves); ui.postDelayed(keepSaves, 20_000); return; } // most often the Wi-Fi, just for a moment
+        if (trouble == null) shelf.notice(say("Chưa đồng bộ được save", "Saves not synced"), say("Sẽ thử lại sau khi bạn chơi", "Will try again after you play"), Shelf.NOTE_GAME); // told once
+      }
+      else if (down > 0) shelf.notice(say("Save đã cập nhật", "Saves updated"), down + say(" save từ Google Drive", down == 1 ? " save from Google Drive" : " saves from Google Drive"), Shelf.NOTE_GAME);
       trouble = failed;
     }
   };
@@ -305,6 +308,7 @@ public class Home extends Activity {
     covers.tidy(home);
   }
   private String trouble;
+  private int tries; // of keeping the saves, since the player came back
   private final Runnable keepSaves = () -> { if (online()) drive.saves(); };
   /** A game has come in: it opens if the player is still waiting at it. */
   private void arrived() {

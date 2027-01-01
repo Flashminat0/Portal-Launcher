@@ -54,7 +54,7 @@ final class Drive {
       int down = 0; String failed = null;
       try {
         String[] l = links();
-        if (l.length < 2 || !l[1].startsWith("https://script.google.com/")) return;
+        if (l.length < 2 || !l[1].startsWith("https://script.google.com/")) return; // no script, no saves there
         File shared = Environment.getExternalStorageDirectory(), ra = new File(shared, "RetroArch/saves"), one = new File(Games.root(), "psp/PSP"), two = new File(shared, "PSP");
         Map<String, String> last = new HashMap<>();
         for (Map.Entry<String, ?> e : synced.getAll().entrySet()) last.put(e.getKey(), (String) e.getValue());
@@ -69,7 +69,7 @@ final class Drive {
       finally {
         saving = false;
         int n = down; String why = failed;
-        if (n > 0 || why != null) ui.post(() -> told.saved(n, why));
+        ui.post(() -> told.saved(n, why));
       }
     });
   }
