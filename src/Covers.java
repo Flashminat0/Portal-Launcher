@@ -111,7 +111,10 @@ final class Covers {
       try {
         String name = Match.best(g.file.getName(), list(g.art));
         if (name == null) { kept.edit().putLong(g.key(), now).apply(); return; }
-        byte[] png = get(FROM + Uri.encode(g.art) + "/Named_Boxarts/" + Uri.encode(name) + ".png", 8 << 20);
+        String at = FROM + Uri.encode(g.art) + "/Named_Boxarts/";
+        byte[] png;
+        try { png = get(at + Uri.encode(name, ",") + ".png", 8 << 20); }
+        catch (FileNotFoundException e) { png = get(at + Uri.encode(name) + ".png", 8 << 20); } // the server may remember one spelling of it as missing
         Bitmap b = BitmapFactory.decodeByteArray(png, 0, png.length);
         if (b == null) throw new IOException("not a picture: " + name);
         keep(g, b);
@@ -169,6 +172,7 @@ final class Covers {
     HttpURLConnection u = (HttpURLConnection) new URL(from).openConnection();
     u.setConnectTimeout(10000); u.setReadTimeout(20000);
     try {
+      if (u.getResponseCode() == 404) throw new FileNotFoundException("HTTP 404");
       if (u.getResponseCode() != 200) throw new IOException("HTTP " + u.getResponseCode());
       ByteArrayOutputStream o = new ByteArrayOutputStream();
       try (InputStream in = u.getInputStream()) { byte[] b = new byte[16384]; int n; while ((n = in.read(b)) > 0) { o.write(b, 0, n); if (o.size() > most) throw new IOException("too big"); } }
