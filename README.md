@@ -84,7 +84,7 @@ To use the old one again, press Options on the keyboard and choose **Use another
 
 ### Games
 
-1. Install [RetroArch](https://www.retroarch.com) for the Nintendo consoles, and [PPSSPP](https://www.ppsspp.org) for PSP. In RetroArch, download the core of each console you have games for: **Gambatte** (Game Boy and Color), **mGBA** (Advance), **melonDS DS**, **Azahar** (3DS), **FCEUmm** (NES), **Snes9x - Current** (Super Nintendo), **Mupen64Plus-Next GLES3** (Nintendo 64), **Beetle VB** (Virtual Boy) and **PokeMini** (Pokémon Mini).
+1. Install [RetroArch](https://www.retroarch.com) for the Nintendo consoles, and [PPSSPP](https://www.ppsspp.org) for PSP. In RetroArch, download the core of each console you have games for: **Gambatte** (Game Boy and Color), **mGBA** (Advance), **melonDS DS**, **Azahar** (3DS), **FCEUmm** (NES), **Snes9x** (Super Nintendo), **Mupen64Plus-Next GLES3** (Nintendo 64), **Beetle VB** (Virtual Boy) and **PokeMini** (Pokémon Mini).
 2. Put your own games in these folders on the Portal:
 
    | Folder | Files |
