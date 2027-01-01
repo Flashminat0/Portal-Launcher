@@ -16,8 +16,8 @@ import java.text.Collator;
 import java.util.*;
 
 /** The Portal's home screen, laid out as the console's: two tabs with a row of games and the chosen apps, last opened first, a library
- *  with a tab for each console and one for the apps, and a welcome screen when the Portal wakes on it. Nothing moves by itself, so it
- *  draws nothing while idle. */
+ *  with a tab for each console and one for the apps, and a welcome screen when the Portal wakes on it. The background drifts slowly in the
+ *  colours of the picked game while the player is there; left alone for three minutes it comes to rest, and then nothing is drawn. */
 public class Home extends Activity {
   /** A tile: an app, or a game, or something to do. */
   static final class App { String key, name; ComponentName cn; UserHandle user; Bitmap tile, back; long used, pin; int place, usual; Games.Game game; Runnable act; }
@@ -32,7 +32,8 @@ public class Home extends Activity {
 
   private final List<App> apps = new ArrayList<>(), installed = new ArrayList<>(), games = new ArrayList<>(); // the first is the other two together
   private final Handler ui = new Handler(Looper.getMainLooper());
-  private SharedPreferences used, places, pins;
+  private SharedPreferences used, places, pins, later; // pins: the favorites too
+  private Times times;
   private LauncherApps launcher;
   private Shelf shelf;
   private Feel feel;
@@ -41,6 +42,7 @@ public class Home extends Activity {
   private Covers covers;
   private Drive drive;
   private Film film;
+  private Ratings ratings;
   private boolean front;
   private int battery = -1, loads;
   private boolean charging, opened;
@@ -52,6 +54,7 @@ public class Home extends Activity {
         charging = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
         checkBattery();
       }
+      else if (Intent.ACTION_TIME_TICK.equals(i.getAction()) && front && online()) drive.look(110_000, false); // every other minute, while the home screen is looked at
       shelf.invalidate();
     }
   };
@@ -77,6 +80,10 @@ public class Home extends Activity {
     used = getSharedPreferences("used", MODE_PRIVATE);
     places = getSharedPreferences("places", MODE_PRIVATE);
     pins = getSharedPreferences("pins", MODE_PRIVATE);
+    later = getSharedPreferences("later", MODE_PRIVATE);
+    times = new Times(this);
+    IntentFilter sleep = new IntentFilter(Intent.ACTION_SCREEN_OFF); sleep.addAction(Intent.ACTION_SCREEN_ON);
+    getApplicationContext().registerReceiver(asleep, sleep);
     launcher = getSystemService(LauncherApps.class);
     feel = new Feel(this);
     quick = new Quick(this, feel);
@@ -84,11 +91,12 @@ public class Home extends Activity {
     drive = new Drive(this, fromDrive);
     covers = new Covers(this, drive::picture, () -> shelf.pictures());
     shelf = new Shelf(this);
+    ratings = new Ratings(this, () -> shelf.rated());
     TextureView clip = new TextureView(this);
     film = new Film(clip, covers, drive, feel, () -> shelf.invalidate());
     android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+    root.addView(clip, new android.widget.FrameLayout.LayoutParams(2, 2)); // behind: the shelf lets it through
     root.addView(shelf);
-    root.addView(clip, new android.widget.FrameLayout.LayoutParams(2, 2));
     setContentView(root);
     shelf.requestFocus();
     getWindow().setBackgroundDrawable(null); // the shelf covers it all
@@ -98,7 +106,11 @@ public class Home extends Activity {
     load();
   }
 
-  @Override protected void onDestroy() { launcher.unregisterCallback(changes); feel.close(); super.onDestroy(); }
+  private final BroadcastReceiver asleep = new BroadcastReceiver() { // a game does not count while the Portal sleeps
+    @Override public void onReceive(Context c, Intent i) { if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) times.rest(); else times.wake(); }
+  };
+
+  @Override protected void onDestroy() { getApplicationContext().unregisterReceiver(asleep); launcher.unregisterCallback(changes); feel.close(); super.onDestroy(); }
 
   @Override protected void onStart() {
     super.onStart();
@@ -107,7 +119,7 @@ public class Home extends Activity {
     f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
     f.addAction(Intent.ACTION_BATTERY_CHANGED);
     registerReceiver(ticks, f);
-    covers.again();
+    covers.again(); ratings.again(); times.back();
     sort();
     findGames();
     tries = 0; ui.removeCallbacks(keepSaves); ui.postDelayed(keepSaves, 12_000); // RetroArch writes a game's save within ten seconds
@@ -267,6 +279,7 @@ public class Home extends Activity {
       boolean allowed = Games.allowed();
       List<Games.Game> found = allowed ? drive.merge(Games.scan()) : new ArrayList<>();
       long room = Drive.free();
+      String rawg = allowed ? Drive.rawg() : null;
       ui.post(() -> {
         if (mine != finds) return;
         Map<String, App> had = new HashMap<>();
@@ -274,13 +287,14 @@ public class Home extends Activity {
         games.clear();
         for (Games.Game g : found) {
           App a = had.get(g.key());
-          if (a == null || a.game == null) { a = new App(); a.key = g.key(); a.name = g.title; } else g.tint = a.game.tint;
+          if (a == null || a.game == null) { a = new App(); a.key = g.key(); a.name = g.title; } else { g.tint = a.game.tint; g.other = a.game.other; }
           a.game = g;
           a.place = places.getInt(a.key, GAMES);
           games.add(a);
         }
         if (!allowed) games.add(asking());
         free = room;
+        ratings.key(rawg);
         sort();
         tidy();
         quick.drive = drive.linked(); quick.look();
@@ -357,8 +371,8 @@ public class Home extends Activity {
 
   private boolean played; // any game yet
   private void sort() {
-    boolean direct = haveGames(); // then the home screen is for them: an app is in the library, unless the player gave it a place
-    for (App a : installed) if (a.usual == GAMES && !places.contains(a.key)) a.place = direct ? HIDDEN : GAMES;
+    boolean direct = haveGames(); // then what only plays them is in the library, unless the player gave it a place
+    for (App a : installed) if (a.usual == GAMES && !places.contains(a.key)) a.place = direct && Games.player(a.cn.getPackageName()) ? HIDDEN : GAMES;
     apps.clear(); apps.addAll(games); apps.addAll(installed);
     for (App a : apps) { a.used = used.getLong(a.key, 0); a.pin = pins.getLong(a.key, Long.MAX_VALUE); }
     Collator byName = Collator.getInstance();
@@ -382,25 +396,26 @@ public class Home extends Activity {
   private void pin(App a) {
     boolean on = a.pin == Long.MAX_VALUE;
     if (on) pins.edit().putLong(a.key, System.currentTimeMillis()).apply(); else pins.edit().remove(a.key).apply();
-    if (on && a.place == HIDDEN) place(a, GAMES);
+    if (on && a.game == null && a.place == HIDDEN) place(a, GAMES);
     sort();
   }
+  private void playLater(App a) { if (later.contains(a.key)) later.edit().remove(a.key).apply(); else later.edit().putLong(a.key, System.currentTimeMillis()).apply(); shelf.refresh(); }
   private void place(App a, int where) {
-    if (where == HIDDEN && a.pin != Long.MAX_VALUE) pin(a);
+    if (where == HIDDEN && a.game == null && a.pin != Long.MAX_VALUE) pin(a);
     a.place = where;
     places.edit().putInt(a.key, where).apply();
     shelf.refresh();
   }
 
   /** The background for a colour, made once and small: drawing it is one stretched picture instead of two gradients. */
-  static Bitmap backdrop(int color) {
+  static Bitmap backdrop(int color) { return backdrop(color, Color.HSVToColor(new float[] {(hueOf(color) + 28) % 360, 0.7f, 0.42f})); }
+  static Bitmap backdrop(int color, int other) {
     Bitmap b = Bitmap.createBitmap(384, 216, Bitmap.Config.ARGB_8888);
     Canvas c = new Canvas(b);
     Paint p = new Paint();
     p.setDither(true);
     c.drawColor(0xFF070813);
-    int violet = Color.HSVToColor(new float[] {(hueOf(color) + 28) % 360, 0.7f, 0.42f});
-    p.setShader(new RadialGradient(70, 150, 190, violet, violet & 0xFFFFFF, Shader.TileMode.CLAMP)); c.drawPaint(p);
+    p.setShader(new RadialGradient(70, 150, 190, other, other & 0xFFFFFF, Shader.TileMode.CLAMP)); c.drawPaint(p);
     p.setShader(new RadialGradient(235, 85, 215, color, color & 0xFFFFFF, Shader.TileMode.CLAMP)); c.drawPaint(p);
     p.setShader(new LinearGradient(0, 0, 0, 216, new int[] {0x66000008, 0, 0x66000008}, null, Shader.TileMode.CLAMP)); c.drawPaint(p);
     return b;
@@ -426,7 +441,9 @@ public class Home extends Activity {
   }
 
   /** The icon's main colour, dark enough for white text; blue when the icon has none or many. */
-  static int tint(Bitmap b) {
+  static int tint(Bitmap b) { return tints(b)[0]; }
+  /** And the next one, a little darker, for the other side of the background. */
+  static int[] tints(Bitmap b) {
     Bitmap s = Bitmap.createScaledBitmap(b, 16, 16, true);
     float[] h = new float[3];
     float[] parts = new float[12]; // of the colour wheel: the strongest one, not an average (Chrome's came out brown)
@@ -440,7 +457,10 @@ public class Home extends Activity {
     int best = 0;
     for (int i = 1; i < 12; i++) if (parts[i] > parts[best]) best = i;
     float hue = all < 20 || parts[best] < all / 2 ? 228 : best * 30 + 15; // blue for an icon of many colours
-    return Color.HSVToColor(new float[] {hue, 0.72f, 0.58f});
+    int next = -1;
+    for (int i = 0; i < 12; i++) if (i != best && Math.min((i - best + 12) % 12, (best - i + 12) % 12) > 1 && (next < 0 || parts[i] > parts[next])) next = i;
+    float two = next >= 0 && parts[next] > all * 0.12f ? next * 30 + 15 : (hue + 28) % 360;
+    return new int[] {Color.HSVToColor(new float[] {hue, 0.72f, 0.58f}), Color.HSVToColor(new float[] {two, 0.7f, 0.42f})};
   }
 
   private Intent again; // the game just sent to RetroArch
@@ -462,6 +482,8 @@ public class Home extends Activity {
       opened = true;
       again = a.game.sys.core != null ? i : null; sent = SystemClock.uptimeMillis();
       used.edit().putLong(a.key, System.currentTimeMillis()).apply();
+      times.begin(a.key);
+      if (later.contains(a.key)) later.edit().remove(a.key).apply(); // that is done
     } catch (RuntimeException e) {
       android.util.Log.w("Home", e);
       Toast.makeText(this, say("Không mở được ", "Could not open ") + a.name, Toast.LENGTH_SHORT).show();
@@ -512,7 +534,8 @@ public class Home extends Activity {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Path path = new Path();
     private final RectF r = new RectF(), openBox = new RectF(), moreBox = new RectF();
-    private final RectF[] bar = {new RectF(78, 24, 240, 100), new RectF(282, 24, 562, 100), new RectF(1032, 24, 1108, 100), new RectF(1136, 24, 1212, 100), new RectF(1224, 24, 1300, 100), new RectF(1312, 24, 1388, 100)};
+    static final int YOU = 0, PLAYED = 1, APPS = 2, PANEL = 3, GEAR = 4, AVATAR = 5, POWER = 6; // the bar: three tabs and four signs
+    private final RectF[] bar = {new RectF(78, 24, 240, 100), new RectF(282, 24, 462, 100), new RectF(500, 24, 640, 100), new RectF(1032, 24, 1108, 100), new RectF(1136, 24, 1212, 100), new RectF(1224, 24, 1300, 100), new RectF(1312, 24, 1388, 100)};
     private final Typeface light = Typeface.create("sans-serif-light", Typeface.NORMAL), medium = Typeface.create("sans-serif-medium", Typeface.NORMAL), thin = Typeface.create("sans-serif-thin", Typeface.NORMAL);
     private final Bitmap waves = waves(), dust = dust(), blue = backdrop(0xFF2A3FB0), gold = backdrop(0xFF4A3D3A);
     private final Bitmap logo = BitmapFactory.decodeResource(getResources(), R.drawable.mark);
@@ -522,7 +545,7 @@ public class Home extends Activity {
     private final Matrix fit = new Matrix();
     private final GestureDetector touch;
     private float u = 1, tall = 1080, pos, scroll, fade = 1;
-    private int screen = HOME, tab, zone = ROW, sel, barSel = 3, hubSel, libSel, menuSel;
+    private int screen = HOME, tab, zone = ROW, sel, barSel = PANEL, hubSel, libSel, menuSel;
     private App menu; // the app whose menu is open
     private final List<String> tabs = new ArrayList<>(); // of the library: all, a console's id, apps
     private final List<RectF> tabBox = new ArrayList<>(), chipBox = new ArrayList<>();
@@ -554,6 +577,7 @@ public class Home extends Activity {
           if (panel) { slide(b.getX() / u, b.getY() / u); return true; }
           drag = true;
           if (screen == LIBRARY) scroll = Math.max(0, Math.min(end(), scroll + dy / u));
+          else if (tab == YOU) { int q = youAt(b.getY() / u); if (q > 0) { youOff[q] = Math.max(0, youOff[q] + dx / u); youDrag = q; } }
           else { pos = clamp(pos + dx / u / (SMALL + GAP), row.size() + 1); int s = Math.round(pos); if (s != sel) feel.play(Feel.MOVE); sel = s; zone = ROW; }
           invalidate();
           return true;
@@ -562,12 +586,13 @@ public class Home extends Activity {
           if (menu != null || panel || faces != null || about) return true;
           if (screen == LOCK) unlock();
           else if (screen == LIBRARY) libSel = clampLib(libSel + Math.round(-vy / u / 1500) * COLS);
-          else sel = Math.round(clamp(pos - vx / u / 1800, row.size() + 1));
+          else if (tab != YOU) sel = Math.round(clamp(pos - vx / u / 1800, row.size() + 1));
           return true;
         }
         @Override public boolean onSingleTapUp(MotionEvent e) { tap(e.getX() / u, e.getY() / u); return true; }
         @Override public void onLongPress(MotionEvent e) {
           if (screen == LOCK || menu != null || panel || faces != null || about) return;
+          if (screen == HOME && tab == YOU) { youPick(e.getX() / u, e.getY() / u); App a = current(); if (a != null) { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); menu(a); } return; }
           int i = at(e.getX() / u, e.getY() / u);
           List<App> l = screen == LIBRARY ? all : row;
           if (i < 0 || i >= l.size()) return;
@@ -578,10 +603,10 @@ public class Home extends Activity {
       });
     }
 
-    void woke() { wokeAt = SystemClock.uptimeMillis(); invalidate(); }
+    void woke() { touched = wokeAt = SystemClock.uptimeMillis(); invalidate(); }
     boolean locked() { return screen == LOCK; }
     void lock() { menu = null; panel = false; faces = null; about = false; screen = LOCK; changed(); fade = 1; } // at once: the first picture after a wake
-    void home() { menu = null; panel = false; faces = null; about = false; screen = HOME; zone = ROW; sel = 0; pos = 0; changed(); }
+    void home() { menu = null; panel = false; faces = null; about = false; screen = HOME; zone = ROW; sel = 0; pos = 0; youRow = 0; youCol = 0; if (tab != YOU && haveGames()) { tab = YOU; refresh(); } changed(); }
     void back() {
       if (faces != null) { feel.play(Feel.BACK); chooser(0); return; }
       if (about) { feel.play(Feel.BACK); about = false; changed(); return; }
@@ -597,8 +622,13 @@ public class Home extends Activity {
     void refresh() {
       App was = sel < row.size() ? row.get(sel) : null, at = libSel < all.size() ? all.get(libSel) : null;
       row.clear(); all.clear(); shaders.clear(); // a shader keeps its picture, and the old ones are gone
-      int shown = 0;
-      for (App a : apps) if (a.place == tab && (a.game == null || a.pin != Long.MAX_VALUE || (played ? a.used > 0 : a.game.here) && shown++ < MOST)) row.add(a); // before the first is played, some that are here
+      if (tab == APPS) { for (App a : apps) if (a.cn != null && a.place != HIDDEN) row.add(a); }
+      else if (tab == PLAYED) {
+        for (App a : apps) if (a.cn == null && a.place != HIDDEN && (a.game == null || (played ? a.used > 0 : a.game.here))) row.add(a); // before the first is played, some that are here
+        row.sort((a, b) -> Long.compare(b.used, a.used));
+        while (row.size() > MOST) row.remove(row.size() - 1);
+      }
+      fillYou();
       fill();
       int i = find(row, was);
       sel = i >= 0 ? i : Math.min(sel, row.size());
@@ -620,15 +650,17 @@ public class Home extends Activity {
         if (!only) {
           if (!inTab.equals("all") && !a.game.sys.id.equals(inTab)) continue;
           many++; if (a.game.here) near++;
-          if (show == 1 && !a.game.here || show == 2 && a.game.here) continue;
+          if (show == 1 && !a.game.here || show == 2 && a.game.here || show == 3 && a.pin == Long.MAX_VALUE || show == 4 && !later.contains(a.key)) continue;
         }
         all.add(a);
       }
       Collator byName = Collator.getInstance();
       Comparator<App> name = (a, b) -> byName.compare(a.name, b.name);
-      all.sort(only || order == 0 ? name : order == 1 ? Comparator.comparingLong((App a) -> -a.used).thenComparing(name) : Comparator.comparingLong((App a) -> -a.game.size).thenComparing(name));
+      all.sort(only || order == 0 ? name : order == 3 ? Comparator.comparingDouble((App a) -> -worth(a.game)).thenComparing(name) : order == 1 ? Comparator.comparingLong((App a) -> -a.used).thenComparing(name) : Comparator.comparingLong((App a) -> -a.game.size).thenComparing(name));
       if (all.isEmpty() && libZone == GRID) libZone = TABS;
     }
+    /** One number for the order: the critics' and the players' together; what nobody rated comes last. */
+    private double worth(Games.Game g) { Ratings.Score s = ratings.of(g); return s == null || s.none() ? -1 : s.critics < 0 ? s.stars * 20 : s.votes == 0 ? s.critics : (s.critics + s.stars * 20) / 2; }
     private void libTab(String id) {
       feel.play(id.equals(inTab) ? Feel.END : Feel.TAB);
       if (id.equals(inTab)) return;
@@ -648,14 +680,14 @@ public class Home extends Activity {
     private static final int SHOW = 0, ORDER = 1, LOOK = 2;
     private int[] chips() { boolean g = !inTab.equals("apps"), d = drive.linked(); return g ? d ? new int[] {SHOW, ORDER, LOOK} : new int[] {SHOW, ORDER} : d ? new int[] {LOOK} : new int[0]; }
     private String chipText(int c) {
-      if (c == SHOW) return say("Hiện: ", "Show: ") + (show == 1 ? say("trong máy", "On this Portal") : show == 2 ? say("trong Drive", "In Google Drive") : say("tất cả", "All"));
-      if (c == ORDER) return say("Xếp: ", "Sort: ") + (order == 1 ? say("chơi gần đây", "Last played") : order == 2 ? say("dung lượng", "Size") : say("tên", "Name"));
+      if (c == SHOW) return say("Hiện: ", "Show: ") + (show == 1 ? say("trong máy", "On this Portal") : show == 2 ? say("trong Drive", "In Google Drive") : show == 3 ? say("yêu thích", "Favorites") : show == 4 ? say("chơi sau", "Play later") : say("tất cả", "All"));
+      if (c == ORDER) return say("Xếp: ", "Sort: ") + (order == 1 ? say("chơi gần đây", "Last played") : order == 3 ? say("đánh giá", "Rating") : order == 2 ? say("dung lượng", "Size") : say("tên", "Name"));
       return drive.checking() ? say("Đang xem…", "Checking…") : say("Đồng bộ Drive", "Sync Drive");
     }
     private void chipPress(int c) {
       if (c == LOOK) { syncNow(); return; }
       feel.play(Feel.PRESS);
-      if (c == SHOW) show = (show + 1) % (drive.linked() ? 3 : 1); else order = (order + 1) % 3;
+      if (c == SHOW) { show = (show + 1) % 5; if (!drive.linked() && (show == 1 || show == 2)) show = 3; } else order = (order + 1) % (ratings.on() ? 4 : 3);
       kept().edit().putInt("show", show).putInt("order", order).apply();
       again();
     }
@@ -674,10 +706,11 @@ public class Home extends Activity {
       Bitmap want = screen == LOCK ? gold : walls.now != null ? walls.now : a == null ? blue : behind(a);
       if (want != back) { before = back; back = want; fade = 0; }
       setContentDescription(about ? aboutText(aboutSel) : faces != null ? faceName(faceSel) : panel ? quick.name(panelSel) + " " + quick.value(panelSel, online()) : menu != null ? items()[menuSel] : screen == LOCK ? say("Nhấn nút bất kỳ để bắt đầu", "Press any button to start")
-          : zone == BAR && screen == HOME ? new String[] {say("Trò chơi", "Games"), say("Đa phương tiện", "Media"), say("Điều khiển nhanh", "Quick controls"), say("Cài đặt", "Settings"), say("Đổi ảnh đại diện", "Change the picture"), say("Tắt màn hình", "Turn screen off")}[barSel] : a == null ? say("Thư viện", "Library") : a.name);
+          : zone == BAR && screen == HOME ? new String[] {say("Cho bạn", "For you"), say("Trò chơi", "Games"), say("Ứng dụng", "Apps"), say("Điều khiển nhanh", "Quick controls"), say("Cài đặt", "Settings"), say("Đổi ảnh đại diện", "Change the picture"), say("Tắt màn hình", "Turn screen off")}[barSel] : a == null ? say("Thư viện", "Library") : a.name);
       invalidate();
     }
     private App current() {
+      if (screen != LIBRARY && tab == YOU) return youRow == 0 ? last : youRow == 1 ? at(loved, youCol) : at(wished, youCol);
       if (screen == LIBRARY) return all.isEmpty() ? null : all.get(libSel);
       return sel < row.size() ? row.get(sel) : null;
     }
@@ -692,25 +725,26 @@ public class Home extends Activity {
       String here = (menu.place == GAMES ? "✓  " : "") + say("Hiện ở màn chính", "Show on the home screen");
       if (menu.act != null) return new String[] {say("Mở", "Open"), here};
       if (menu.game != null) {
-        List<String> l = new ArrayList<>(Arrays.asList(menu.game.here ? say("Chơi", "Play") : say("Tải về và chơi", "Download and play"), menu.pin == Long.MAX_VALUE ? say("Ghim lên đầu, giữ trong máy", "Pin to the front and keep") : say("Bỏ ghim", "Unpin"), here, say("Chọn ảnh bìa", "Choose a picture")));
+        List<String> l = new ArrayList<>(Arrays.asList(menu.game.here ? say("Chơi", "Play") : say("Tải về và chơi", "Download and play"), menu.pin == Long.MAX_VALUE ? say("Thêm vào yêu thích", "Add to favorites") : say("Bỏ khỏi yêu thích", "Remove from favorites"),
+            later.contains(menu.key) ? say("Bỏ khỏi chơi sau", "Remove from play later") : say("Để chơi sau", "Play later"), here, say("Chọn ảnh bìa", "Choose a picture")));
         if (drive.state(menu.key) != Drive.NO) l.add(say("Dừng tải", "Stop the download")); else if (drive.canLeave(menu.game)) l.add(say("Xóa khỏi máy, vẫn còn trong Drive", "Remove from the Portal, keep in Drive"));
         return l.toArray(new String[0]);
       }
-      return new String[] {say("Mở", "Open"), menu.pin == Long.MAX_VALUE ? say("Ghim lên đầu", "Pin to the front") : say("Bỏ ghim", "Unpin"), (menu.place == GAMES ? "✓  " : "") + say("Hiện ở Trò chơi", "Show in Games"),
-          (menu.place == MEDIA ? "✓  " : "") + say("Hiện ở Đa phương tiện", "Show in Media"),
-          (menu.place == HIDDEN ? "✓  " : "") + say("Chỉ để trong Thư viện", "Only in the Library"), say("Thông tin, gỡ app", "Info, uninstall")};
+      return new String[] {say("Mở", "Open"), menu.pin == Long.MAX_VALUE ? say("Ghim lên đầu", "Pin to the front") : say("Bỏ ghim", "Unpin"), (menu.place != HIDDEN ? "✓  " : "") + say("Hiện ở màn chính", "Show on the home screen"), say("Thông tin, gỡ app", "Info, uninstall")};
     }
     private void choose(int i) {
       feel.play(Feel.PRESS);
       App a = menu;
       menu = null;
       if (i == 0) open(a);
-      else if (a.act != null || a.game != null && i == 2) place(a, a.place == GAMES ? HIDDEN : GAMES);
+      else if (a.act != null) place(a, a.place == HIDDEN ? GAMES : HIDDEN);
       else if (i == 1) pin(a);
-      else if (a.game != null && i == 4) { if (drive.state(a.key) != Drive.NO) drive.stop(a.key); else drive.leave(a.game); }
-      else if (a.game != null) { dressing = a.game; pickPicture(COVER); }
-      else if (i == 5) details(a);
-      else place(a, i == 2 ? GAMES : i == 3 ? MEDIA : HIDDEN);
+      else if (a.game == null) { if (i == 2) place(a, a.place == HIDDEN ? GAMES : HIDDEN); else details(a); }
+      else if (i == 2) playLater(a);
+      else if (i == 3) place(a, a.place == HIDDEN ? GAMES : HIDDEN);
+      else if (i == 4) { dressing = a.game; pickPicture(COVER); }
+      else if (drive.state(a.key) != Drive.NO) drive.stop(a.key);
+      else drive.leave(a.game);
       changed();
     }
     private void menuBox(int i) { float t = tall / 2 - items().length * 44 + 40 + i * 88; r.set(650, t, 1270, t + 80); }
@@ -729,11 +763,11 @@ public class Home extends Activity {
         return;
       }
       if (zone == BAR) {
-        if (barSel < 2) { tab(barSel); return; }
-        if (barSel == 2) { panel(true); return; }
+        if (barSel < PANEL) { tab(barSel); return; }
+        if (barSel == PANEL) { panel(true); return; }
         feel.play(Feel.PRESS);
-        if (barSel == 5) Sleep.now(Home.this); else if (barSel == 4) chooser(FACE); else settings(Settings.ACTION_SETTINGS);
-      } else if (a == null) { feel.play(Feel.OPEN); screen = LIBRARY; libZone = GRID; again(); if (online()) drive.look(15_000, false); }
+        if (barSel == POWER) Sleep.now(Home.this); else if (barSel == AVATAR) chooser(FACE); else settings(Settings.ACTION_SETTINGS);
+      } else if (a == null || tab == YOU && youRow == 1 && youCol == loved.size()) { feel.play(Feel.OPEN); screen = LIBRARY; libZone = GRID; again(); if (online()) drive.look(15_000, false); }
       else if (zone == HUB && hubSel == 1) menu(a);
       else { feel.play(Feel.PRESS); open(a); }
     }
@@ -832,10 +866,10 @@ public class Home extends Activity {
     void look() {
       quick.look();
       boolean gear = Quick.opens(Home.this, new Intent(Settings.ACTION_SETTINGS));
-      bar[2].offsetTo(gear ? 1032 : 1136, 24);
-      if (gear) bar[3].set(1136, 24, 1212, 100); else bar[3].setEmpty();
-      if (Sleep.can(Home.this)) bar[5].set(1312, 24, 1388, 100); else bar[5].setEmpty();
-      if (bar[barSel].isEmpty()) barSel = barSel == 5 ? 4 : 2;
+      bar[PANEL].offsetTo(gear ? 1032 : 1136, 24);
+      if (gear) bar[GEAR].set(1136, 24, 1212, 100); else bar[GEAR].setEmpty();
+      if (Sleep.can(Home.this)) bar[POWER].set(1312, 24, 1388, 100); else bar[POWER].setEmpty();
+      if (bar[barSel].isEmpty()) barSel = barSel == POWER ? AVATAR : PANEL;
       if (!quick.has(panelSel)) panelSel = 0;
     }
     // Low rows, each with its sign, in four groups with a thin line between.
@@ -962,7 +996,8 @@ public class Home extends Activity {
         return;
       }
       int i = at(x, y);
-      for (int b = 0; b < 6; b++) if (bar[b].contains(x, y)) { zone = b < 2 ? ROW : BAR; barSel = b; if (b < 2) tab(b); else press(); return; }
+      for (int b = 0; b < bar.length; b++) if (bar[b].contains(x, y)) { zone = b < PANEL ? ROW : BAR; barSel = b; if (b < PANEL) tab(b); else press(); return; }
+      if (tab == YOU) { youTap(x, y); return; }
       if (i >= 0) { sel = i; zone = ROW; changed(); press(); }
       else if (current() != null && openBox.contains(x, y)) { feel.play(Feel.PRESS); open(current()); }
       else if (current() != null && moreBox.contains(x, y)) menu(current());
@@ -983,10 +1018,11 @@ public class Home extends Activity {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
+      touched = SystemClock.uptimeMillis();
       boolean done = touch.onTouchEvent(e);
       int a = e.getActionMasked();
       if (drag && (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL)) {
-        drag = false;
+        drag = false; youDrag = 0;
         if (screen == LIBRARY) { // the picked app follows the finger, so the list stays where it was left
           int line = Math.round(scroll / GH);
           if (libSel / COLS < line || libSel / COLS > line + 1) libSel = clampLib(line * COLS + libSel % COLS);
@@ -997,6 +1033,7 @@ public class Home extends Activity {
     }
 
     @Override public boolean onKeyDown(int k, KeyEvent e) {
+      touched = SystemClock.uptimeMillis(); invalidate();
       if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_VOLUME_MUTE) return super.onKeyDown(k, e);
       if (screen == LOCK) { if (e.getRepeatCount() == 0) unlock(); return true; }
       int dx = k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 0;
@@ -1009,9 +1046,10 @@ public class Home extends Activity {
         case KeyEvent.KEYCODE_BUTTON_START: case KeyEvent.KEYCODE_MENU:
           if (first && menu == null && faces == null && !about && !panel && current() != null) menu(current()); return true;
         case KeyEvent.KEYCODE_BUTTON_X: if (first && menu == null && faces == null && !about && !panel) syncNow(); return true;
-        case KeyEvent.KEYCODE_BUTTON_Y: if (first && menu == null && faces == null && !about && screen == HOME) panel(!panel); return true;
+        case KeyEvent.KEYCODE_BUTTON_Y: if (first && screen == LIBRARY && menu == null && libZone == GRID && current() != null && current().game != null) { feel.play(Feel.PRESS); pin(current()); return true; }
+          if (first && menu == null && faces == null && !about && screen == HOME) panel(!panel); return true;
         case KeyEvent.KEYCODE_BUTTON_L1: case KeyEvent.KEYCODE_BUTTON_R1:
-          if (first && menu == null && faces == null && !about && !panel && screen == HOME) { zone = ROW; tab(k == KeyEvent.KEYCODE_BUTTON_L1 ? 0 : 1); }
+          if (first && menu == null && faces == null && !about && !panel && screen == HOME) { zone = ROW; tab(Math.max(YOU, Math.min(APPS, tab + (k == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1)))); }
           else if (first && menu == null && screen == LIBRARY) { int to = tabs.indexOf(inTab) + (k == KeyEvent.KEYCODE_BUTTON_L1 ? -1 : 1); libZone = GRID; libTab(to < 0 || to >= tabs.size() ? inTab : tabs.get(to)); } return true;
         case KeyEvent.KEYCODE_BUTTON_L2: case KeyEvent.KEYCODE_BUTTON_R2: // a page of a long library
           if (menu == null && screen == LIBRARY && libZone == GRID) { int to = clampLib(libSel + (k == KeyEvent.KEYCODE_BUTTON_L2 ? -2 : 2) * COLS); feel.play(to == libSel ? Feel.END : Feel.MOVE); libSel = to; changed(); } return true;
@@ -1019,7 +1057,7 @@ public class Home extends Activity {
       }
     }
     private void move(int dx, int dy, boolean held) {
-      int was = Objects.hash(menuSel, faceSel, panelSel, libSel, libZone, chip, zone, barSel, hubSel, sel);
+      int was = Objects.hash(menuSel, faceSel, panelSel, libSel, libZone, chip, zone, barSel, hubSel, sel, youRow, youCol);
       if (panel && dx != 0 && quick.slider(panelSel)) {
         float old = quick.level(panelSel);
         quick.step(panelSel, dx);
@@ -1043,15 +1081,19 @@ public class Home extends Activity {
         int to = libSel + dx + dy * COLS;
         if (dy > 0 && to >= all.size() && libSel / COLS < (all.size() - 1) / COLS) to = all.size() - 1;
         if (to >= 0 && to < all.size()) libSel = to;
+      } else if (tab == YOU && zone != BAR) {
+        if (dy < 0 && youRow == 0) zone = BAR;
+        else if (dy != 0) { int to = youRow + dy; if (to == 2 && wished.isEmpty()) to = youRow; youRow = Math.max(0, Math.min(2, to)); youCol = (int) clamp(youCol, youCount(youRow)); }
+        else youCol = (int) clamp(youCol + dx, youCount(youRow));
       } else if (dy != 0) {
         int to = zone + dy;
         if (to == HUB && current() == null) to = ROW;
         zone = Math.max(BAR, Math.min(HUB, to));
         if (zone == HUB) hubSel = 0;
-      } else if (zone == BAR) { int b = barSel + dx; while (b >= 0 && b < 6 && bar[b].isEmpty()) b += dx; if (b >= 0 && b < 6) barSel = b; }
+      } else if (zone == BAR) { int b = barSel + dx; while (b >= 0 && b < bar.length && bar[b].isEmpty()) b += dx; if (b >= 0 && b < bar.length) barSel = b; }
       else if (zone == HUB) hubSel = (int) clamp(hubSel + dx, 2);
       else sel = (int) clamp(sel + dx, row.size() + 1);
-      boolean moved = was != Objects.hash(menuSel, faceSel, panelSel, libSel, libZone, chip, zone, barSel, hubSel, sel);
+      boolean moved = was != Objects.hash(menuSel, faceSel, panelSel, libSel, libZone, chip, zone, barSel, hubSel, sel, youRow, youCol);
       if (moved || !held) feel.play(moved ? Feel.MOVE : Feel.END); // held at the end: one bump, not a rattle
       if (!moved) return;
       changed();
@@ -1087,6 +1129,12 @@ public class Home extends Activity {
       p.setShader(null); p.setAlpha(255);
     }
 
+    private final RectF wide = new RectF();
+    private long touched = SystemClock.uptimeMillis();
+    /** 1 while the player is there; 0 when left alone, or not looked at, and then the background rests. */
+    private float calm() { return screen != LOCK && front && SystemClock.uptimeMillis() - touched < 180_000 ? 1 : 0; }
+    void rated() { if (order == 3) refresh(); else invalidate(); }
+
     @Override protected void onDraw(Canvas c) {
       u = getWidth() / 1920f;
       tall = getHeight() / u;
@@ -1102,11 +1150,24 @@ public class Home extends Activity {
       c.scale(u, u);
       r.set(0, 0, 1920, tall);
       p.setColor(0xFFFFFFFF);
-      if (fade < 1) c.drawBitmap(before, null, r, p);
-      p.setAlpha(Math.round(255 * fade));
-      c.drawBitmap(back, null, r, p);
-      p.setAlpha(255);
-      if (screen == LOCK || walls.now == null) c.drawBitmap(screen == LOCK ? dust : waves, null, r, p);
+      float now = SystemClock.uptimeMillis() / 1000f, calm = calm();
+      wide.set(-100 + 80 * (float) Math.sin(now / 9), -60 + 45 * (float) Math.sin(now / 7 + 1), 0, 0); wide.right = wide.left + 2120; wide.bottom = wide.top + tall + 120;
+      film.draw(c, p, tall, u);
+      if (film.shown() > 0) film.ground(c, p, back, tall, wide);
+      else {
+        if (screen == LOCK) wide.set(r);
+        if (fade < 1) c.drawBitmap(before, null, wide, p);
+        p.setAlpha(Math.round(255 * fade));
+        c.drawBitmap(back, null, wide, p);
+        p.setAlpha(255);
+      }
+      if (screen == LOCK) c.drawBitmap(dust, null, r, p);
+      else if (walls.now == null) { // the waves roll past each other
+        wide.set(-90 + 70 * (float) Math.sin(now / 6), -20 + 22 * (float) Math.sin(now / 4.3f), 0, 0); wide.right = wide.left + 2100; wide.bottom = wide.top + tall + 40;
+        p.setAlpha(170); c.drawBitmap(waves, null, wide, p);
+        c.save(); c.scale(-1, 1, 960, 0); wide.offset(60 * (float) Math.cos(now / 7.7f), 46); p.setAlpha(95); c.drawBitmap(waves, null, wide, p); c.restore();
+        p.setAlpha(255);
+      }
       if (screen == LOCK) drawLock(c); else if (screen == LIBRARY) drawLibrary(c); else drawHome(c);
       if (menu != null) drawMenu(c);
       if (panel) drawPanel(c);
@@ -1117,7 +1178,7 @@ public class Home extends Activity {
       boolean still = front && menu == null && !panel && faces == null && !about && noteTitle == null && !drive.busy() && (screen == LIBRARY ? libZone == GRID : screen == HOME && zone != BAR);
       App at = still ? current() : null;
       film.at(at == null ? null : at.game);
-      if (moving) postInvalidateOnAnimation(); else if (film.moving()) postInvalidateDelayed(33);
+      if (moving) postInvalidateOnAnimation(); else if (film.moving() || calm > 0) postInvalidateDelayed(33);
     }
 
     private String clock() { return android.text.format.DateFormat.getTimeFormat(getContext()).format(new Date()); }
@@ -1181,6 +1242,7 @@ public class Home extends Activity {
 
     private void drawHome(Canvas c) {
       drawBar(c);
+      if (tab == YOU) { drawYou(c); return; }
       for (int i = 0; i <= row.size(); i++) if (i != sel) drawTile(c, i);
       drawTile(c, sel);
       App a = current();
@@ -1189,13 +1251,15 @@ public class Home extends Activity {
       if (a == null) { text(c, haveGames() ? say("Tất cả trò chơi và app trên máy.", "Every game and app on the Portal.") : say("Tất cả app trên máy. Chọn app nào hiện ở màn chính tại đây.", "Every app on the Portal. Choose here which ones the home screen shows."), LEFT, tall - 304, 30, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.LEFT); return; }
       if (a.game != null) {
         text(c, about(a), LEFT, tall - 304, 30, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.LEFT);
+        score(c, a.game, LEFT + 470, tall - 224);
         Bitmap b = covers.big(a.game);
         if (b != null) { // the whole cover at the right
           float k = Math.min(520f / b.getWidth(), (tall - 490) / b.getHeight()), w = b.getWidth() * k, h = b.getHeight() * k, x = 1746 - w, y = 350 + (tall - 490 - h) / 2;
-          r.set(x - 14, y - 6, x + w + 14, y + h + 24); p.setColor(Math.round(0x33 * (1 - film.shown())) << 24); c.drawRoundRect(r, 34, 34, p);
-          r.set(x, y, x + w, y + h); picture(c, b, 20, 1 - film.shown());
+          float s = 1 - 0.46f * ease(film.shown()); // while the game plays behind it, smaller and down in the corner
+          x += w * (1 - s); y += (h * (1 - s)) + (tall - 176 - (y + h)) * ease(film.shown()); w *= s; h *= s;
+          r.set(x - 14 * s, y - 6, x + w + 14 * s, y + h + 24 * s); p.setColor(0x40000000); c.drawRoundRect(r, 34 * s, 34 * s, p);
+          r.set(x, y, x + w, y + h); picture(c, b, 20 * s);
         }
-        film.draw(c, p, 1746 - 720, 350, 720, tall - 490, u);
       }
       openBox.set(LEFT, tall - 260, LEFT + 330, tall - 188);
       moreBox.set(LEFT + 348, tall - 260, LEFT + 420, tall - 188);
@@ -1213,7 +1277,8 @@ public class Home extends Activity {
       if (i < row.size()) {
         picture(c, face(row.get(i)), round);
         away(c, row.get(i), l, TOP, s, round);
-        if (row.get(i).pin != Long.MAX_VALUE) { // a pin in the corner
+        if (row.get(i).game != null) marks(c, row.get(i), l + s - 20 * s / BIG, TOP + 20 * s / BIG, 0.8f * s / BIG);
+        else if (row.get(i).pin != Long.MAX_VALUE) { // a pin in the corner
           float x = l + s - 22, y = TOP + 20;
           p.setColor(0xB3101425); c.drawCircle(x, y + 3, 15, p);
           p.setColor(0xFFFFFFFF); c.drawCircle(x, y - 1, 6, p); c.drawRect(x - 1.5f, y, x + 1.5f, y + 13, p);
@@ -1256,14 +1321,14 @@ public class Home extends Activity {
       int st = g.here ? Drive.NO : drive.state(a.key);
       if (st == Drive.COMES && drive.all() > 0) return Games.size(drive.got()) + say(" trên ", " of ") + Games.size(drive.all());
       if (st != Drive.NO) return say("Đang chờ tải…", "Waiting to download…");
-      String played = a.used == 0 ? say("Chưa chơi", "Not played yet") : say("Chơi ", "Played ") + android.text.format.DateUtils.getRelativeTimeSpanString(a.used, System.currentTimeMillis(), android.text.format.DateUtils.DAY_IN_MILLIS).toString().toLowerCase(Locale.getDefault());
+      String played = when(a);
       return (g.size > 0 ? Games.size(g.size) + "  ·  " : "") + played;
     }
 
     private void drawBar(Canvas c) {
       float x = 95;
-      for (int i = 0; i < 2; i++) { // each tab as wide as its word
-        String name = i == 0 ? say("Trò chơi", "Games") : say("Đa phương tiện", "Media");
+      for (int i = 0; i < PANEL; i++) { // each tab as wide as its word
+        String name = i == YOU ? say("Cho bạn", "For you") : i == PLAYED ? say("Trò chơi", "Games") : say("Ứng dụng", "Apps");
         text(c, name, x, 73, 36, tab == i ? medium : Typeface.DEFAULT, tab == i ? 0xFFFFFFFF : 0x80FFFFFF, Paint.Align.LEFT);
         float wide = p.measureText(name);
         bar[i].set(x - 24, 24, x + wide + 24, 100);
@@ -1272,7 +1337,7 @@ public class Home extends Activity {
       if (zone == BAR) { r.set(bar[barSel]); r.inset(6, 6); p.setColor(0x26FFFFFF); c.drawRoundRect(r, 32, 32, p); ring(c, 32); }
       // The quick panel: two sliders.
       p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(0xFFFFFFFF);
-      x = bar[2].centerX();
+      x = bar[PANEL].centerX();
       c.drawLine(x - 18, 53, x + 18, 53, p); c.drawLine(x - 18, 71, x + 18, 71, p);
       p.setStyle(Paint.Style.FILL); c.drawCircle(x + 7, 53, 7, p); c.drawCircle(x - 7, 71, 7, p);
       if (updater.waiting() != null) { p.setColor(0xFFFF4D4D); c.drawCircle(x + 24, 44, 8, p); } // a newer launcher waits in there
@@ -1287,9 +1352,9 @@ public class Home extends Activity {
       p.setStyle(Paint.Style.FILL); c.drawCircle(x, y - 1, 3, p);
       // Settings: a ring with eight teeth.
       p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.BUTT); p.setColor(0xFFFFFFFF); p.setStrokeWidth(8);
-      x = bar[3].centerX(); y = 62;
-      if (!bar[3].isEmpty()) c.drawCircle(x, y, 10, p);
-      for (int i = 0; i < 8 && !bar[3].isEmpty(); i++) {
+      x = bar[GEAR].centerX(); y = 62;
+      if (!bar[GEAR].isEmpty()) c.drawCircle(x, y, 10, p);
+      for (int i = 0; i < 8 && !bar[GEAR].isEmpty(); i++) {
         float a = (float) Math.cos(Math.PI * i / 4), b = (float) Math.sin(Math.PI * i / 4);
         c.drawLine(x + 11 * a, y + 11 * b, x + 18 * a, y + 18 * b, p);
       }
@@ -1298,8 +1363,8 @@ public class Home extends Activity {
       p.setColor(0xFF43C463); c.drawCircle(1278, 80, 7, p);
       // Screen off: the power sign.
       p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(0xFFFFFFFF);
-      x = bar[5].centerX(); r.set(x - 16, 48, x + 16, 80);
-      if (!bar[5].isEmpty()) { c.drawArc(r, -55, 290, false, p); c.drawLine(x, 44, x, 62, p); }
+      x = bar[POWER].centerX(); r.set(x - 16, 48, x + 16, 80);
+      if (!bar[POWER].isEmpty()) { c.drawArc(r, -55, 290, false, p); c.drawLine(x, 44, x, 62, p); }
       p.setStyle(Paint.Style.FILL);
       if (battery >= 0) battery(c, end);
       text(c, clock(), 1838, 74, 37, light, 0xFFFFFFFF, Paint.Align.RIGHT);
@@ -1379,7 +1444,7 @@ public class Home extends Activity {
         boolean on = i == libSel && libZone == GRID;
         r.set(x, y, x + GS, y + GS); picture(c, face(a), 26);
         away(c, a, x, y, GS, 26);
-        if (a.pin != Long.MAX_VALUE) pinned(c, x + GS - 24, y + 22);
+        marks(c, a, x + GS - 26, y + 26, 1);
         if (on) { r.set(x, y, x + GS, y + GS); ring(c, 26); }
         float room = a.game != null ? GS - 4 : GS - 34;
         short_(c, a.name, x + 2, y + GS + 38, 26, on ? 0xFFFFFFFF : 0xCCFFFFFF, room, Paint.Align.LEFT);
@@ -1393,7 +1458,7 @@ public class Home extends Activity {
       }
       c.restore();
       if (all.isEmpty()) {
-        text(c, show == 1 ? say("Chưa có trò chơi nào trong máy", "No games on this Portal yet") : show == 2 ? say("Mọi trò chơi đều đã ở trong máy", "Every game is already on this Portal") : say("Chưa có gì ở đây", "Nothing here yet"), GX, 330, 40, light, 0xFFFFFFFF, Paint.Align.LEFT);
+        text(c, show == 1 ? say("Chưa có trò chơi nào trong máy", "No games on this Portal yet") : show == 2 ? say("Mọi trò chơi đều đã ở trong máy", "Every game is already on this Portal") : show == 3 ? say("Chưa có trò chơi yêu thích", "No favorites yet") : show == 4 ? say("Chưa có trò chơi để chơi sau", "Nothing saved for later yet") : say("Chưa có gì ở đây", "Nothing here yet"), GX, 330, 40, light, 0xFFFFFFFF, Paint.Align.LEFT);
         text(c, say("Đổi mục Hiện ở trên để xem trò chơi khác.", "Change Show above to see the others."), GX, 384, 28, Typeface.DEFAULT, 0xA6FFFFFF, Paint.Align.LEFT);
       }
       else if (end() > 0) { // how far down
@@ -1404,6 +1469,159 @@ public class Home extends Activity {
       goBox.setEmpty();
       if (a != null) drawPicked(c, a);
       drawFoot(c, a);
+    }
+    // The page for the player: the game played last, how much was played, the favorites and what is kept for later.
+    private static final float YX = 96, YT = 124, YH = 388, YR = 168, YG = 18, Y1 = 590, Y2 = 850; // the cards; a tile and its gap; the two rows
+    private final List<App> loved = new ArrayList<>(), wished = new ArrayList<>();
+    private App last, most;
+    private int youRow, youCol, youDrag;
+    private final float[] youOff = new float[3];
+    private long[] week = new long[7];
+    private long ever;
+    private App at(List<App> l, int i) { return i >= 0 && i < l.size() ? l.get(i) : null; }
+    private int youCount(int q) { return q == 0 ? 1 : q == 1 ? loved.size() + 1 : Math.max(1, wished.size()); } // the library is after the favorites
+    private void fillYou() {
+      loved.clear(); wished.clear(); last = most = null;
+      for (App a : apps) {
+        if (a.game == null) continue;
+        if (a.pin != Long.MAX_VALUE) loved.add(a);
+        if (later.contains(a.key)) wished.add(a);
+        if (a.used > 0 && (last == null || a.used > last.used)) last = a;
+        if (times.of(a.key) > 0 && (most == null || times.of(a.key) > times.of(most.key))) most = a;
+      }
+      wished.sort((a, b) -> Long.compare(later.getLong(b.key, 0), later.getLong(a.key, 0)));
+      week = times.week(); ever = times.all();
+      if (youRow == 2 && wished.isEmpty()) youRow = 1;
+      youCol = (int) clamp(youCol, youCount(youRow));
+    }
+    private int youAt(float y) { return y >= Y1 - 40 && y < Y1 + YR + 20 ? 1 : y >= Y2 - 40 && y < Y2 + YR + 20 ? 2 : y >= YT && y < YT + YH ? 0 : -1; }
+    private boolean youPick(float x, float y) {
+      int q = youAt(y);
+      if (q < 0 || q == 2 && wished.isEmpty()) return false;
+      int i = q == 0 ? 0 : (int) Math.floor((x - YX + youOff[q]) / (YR + YG));
+      if (q == 0 && x > 1060 || i < 0 || i >= youCount(q)) return false;
+      youRow = q; youCol = i; zone = ROW;
+      changed();
+      return true;
+    }
+    private void youTap(float x, float y) { int q = youRow, i = youCol; if (youPick(x, y)) { if (youRow == q && youCol == i || youRow == 1 && youCol == loved.size()) press(); else feel.play(Feel.MOVE); } }
+    private void drawYou(Canvas c) {
+      // the game played last
+      r.set(YX, YT, 1060, YT + YH); p.setColor(0x59060814); c.drawRoundRect(r, 32, 32, p);
+      if (youRow == 0 && zone == ROW) { r.set(YX, YT, 1060, YT + YH); ring(c, 32); }
+      if (last == null) {
+        text(c, say("Chào bạn", "Welcome"), YX + 48, YT + 150, 56, light, 0xFFFFFFFF, Paint.Align.LEFT);
+        text(c, say("Bấm để chọn trò chơi trong Thư viện.", "Press to pick a game in the library."), YX + 48, YT + 210, 29, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.LEFT);
+      } else {
+        Bitmap b = covers.big(last.game);
+        if (b == null) b = face(last);
+        float k = Math.min(320f / b.getWidth(), 316f / b.getHeight()), w = b.getWidth() * k, h = b.getHeight() * k, x = YX + 36, y = YT + (YH - h) / 2;
+        r.set(x, y, x + w, y + h); picture(c, b, 20);
+        away(c, last, x, y, Math.min(w, h), 20);
+        x += w + 40;
+        float wide = 1060 - 36 - x;
+        text(c, say("CHƠI GẦN ĐÂY NHẤT", "LAST PLAYED"), x, YT + 66, 22, medium, 0x99FFFFFF, Paint.Align.LEFT);
+        y = lines(c, last.name, x, YT + 122, 44, medium, 0xFFFFFFFF, wide, 2, 52);
+        long t = times.of(last.key);
+        short_(c, drive.state(last.key) != Drive.NO ? about(last) : when(last) + (t > 0 ? "  ·  " + Times.words(t) + say("", " in all") : ""), x, y + 44, 27, 0xB3FFFFFF, wide, Paint.Align.LEFT);
+        if (y < YT + 150) score(c, last.game, x, y + 104);
+        float top = YT + YH - 36 - 66;
+        p.setColor(0xFFFFFFFF); c.drawRoundRect(x, top, x + 250, top + 66, 33, 33, p);
+        text(c, last.game.here ? say("Chơi tiếp", "Continue") : drive.state(last.key) != Drive.NO ? Math.round(drive.part() * 100) + "%" : say("Tải về", "Download"), x + 125, top + 43, 28, medium, 0xFF11131C, Paint.Align.CENTER);
+      }
+      // how much was played
+      r.set(1084, YT, 1824, YT + YH); p.setColor(0x59060814); c.drawRoundRect(r, 32, 32, p);
+      long sum = 0, high = 0;
+      for (long d : week) { sum += d; high = Math.max(high, d); }
+      text(c, say("7 NGÀY QUA", "LAST 7 DAYS"), 1124, YT + 66, 22, medium, 0x99FFFFFF, Paint.Align.LEFT);
+      text(c, sum == 0 ? say("Chưa chơi gì", "Nothing played yet") : sum < 60_000 ? say("Dưới 1 phút", "Under a minute") : Times.words(sum), 1124, YT + 122, 44, medium, 0xFFFFFFFF, Paint.Align.LEFT);
+      Calendar day = Calendar.getInstance(); day.add(Calendar.DATE, -6);
+      for (int i = 0; i < 7; i++) {
+        float x = 1124 + i * 52, floor = YT + YH - 76, tallest = 128, h = high == 0 ? 0 : tallest * week[i] / high;
+        p.setColor(0x26FFFFFF); c.drawRoundRect(x, floor - tallest, x + 32, floor, 10, 10, p);
+        if (week[i] > 0) { p.setColor(i == 6 ? 0xFFFFFFFF : 0xFF8FB0FF); c.drawRoundRect(x, floor - Math.max(12, h), x + 32, floor, 10, 10, p); }
+        text(c, new java.text.SimpleDateFormat("EEEEE", vi() ? new Locale("vi") : Locale.ENGLISH).format(day.getTime()), x + 16, floor + 34, 21, i == 6 ? medium : Typeface.DEFAULT, i == 6 ? 0xFFFFFFFF : 0x99FFFFFF, Paint.Align.CENTER);
+        day.add(Calendar.DATE, 1);
+      }
+      if (most != null) {
+        float x = 1524;
+        text(c, say("CHƠI NHIỀU NHẤT", "MOST PLAYED"), x, YT + 66, 22, medium, 0x99FFFFFF, Paint.Align.LEFT);
+        r.set(x, YT + 88, x + 130, YT + 218); picture(c, face(most), 16);
+        float y = lines(c, most.name, x, YT + 256, 25, medium, 0xFFFFFFFF, 264, 2, 30);
+        text(c, Times.words(times.of(most.key)), x, y + 32, 23, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.LEFT);
+        text(c, say("Tất cả: ", "All games: ") + Times.words(ever), x, YT + YH - 42, 21, Typeface.DEFAULT, 0x80FFFFFF, Paint.Align.LEFT);
+      }
+      youLine(c, 1, loved, Y1, say("Yêu thích", "Favorites"), say("Bấm △ trên một trò chơi trong Thư viện để thêm vào đây.", "Press △ on a game in the library to add it here."));
+      youLine(c, 2, wished, Y2, say("Chơi sau", "Play later"), say("Bấm Options trên một trò chơi, rồi chọn Để chơi sau.", "Press Options on a game, then choose Play later."));
+    }
+    private void youLine(Canvas c, int q, List<App> l, float y, String name, String empty) {
+      text(c, name, YX + 2, y - 22, 30, medium, 0xFFFFFFFF, Paint.Align.LEFT);
+      boolean here = youRow == q && zone == ROW;
+      App on = here ? current() : null;
+      if (here) { p.setTypeface(medium); p.setTextSize(30); float w = p.measureText(name); short_(c, on != null ? on.name : q == 1 ? say("Thư viện", "Library") : "", YX + w + 30, y - 22, 27, 0xB3FFFFFF, 900, Paint.Align.LEFT); }
+      int n = l.size() + (q == 1 ? 1 : 0);
+      float full = Math.max(0, n * (YR + YG) - YG - 1728), want = here ? Math.max(0, Math.min(full, youCol * (YR + YG) - 1728 / 2f + YR / 2)) : Math.min(full, youOff[q]);
+      if (youDrag != q && Math.abs(want - youOff[q]) > 0.5f) { youOff[q] += (want - youOff[q]) * 0.25f; postInvalidateOnAnimation(); } else if (youDrag == q) youOff[q] = Math.min(full, youOff[q]);
+      for (int i = 0; i < n; i++) {
+        float x = YX + i * (YR + YG) - youOff[q];
+        if (x > 1920 || x + YR < 0) continue;
+        r.set(x, y, x + YR, y + YR);
+        if (i < l.size()) { picture(c, face(l.get(i)), 24); away(c, l.get(i), x, y, YR, 24); }
+        else { // the library
+          p.setColor(0xB3101425); c.drawRoundRect(r, 24, 24, p); p.setColor(0xFFFFFFFF);
+          float a = YR * 0.13f, g = YR * 0.05f, px = x + YR / 2 - a * 1.5f - g, py = y + YR / 2 - a * 1.5f - g;
+          for (int m = 0; m < 9; m++) { float ax = px + m % 3 * (a + g), ay = py + m / 3 * (a + g); c.drawRoundRect(ax, ay, ax + a, ay + a, 3, 3, p); }
+        }
+        if (here && i == youCol) { r.set(x, y, x + YR, y + YR); ring(c, 24); }
+      }
+      if (l.isEmpty()) text(c, empty, YX + (q == 1 ? YR + YG + 20 : 2), y + (q == 1 ? YR / 2 + 10 : 34), 27, Typeface.DEFAULT, 0x99FFFFFF, Paint.Align.LEFT);
+    }
+    private String when(App a) { return a.used == 0 ? say("Chưa chơi", "Not played yet") : say("Chơi ", "Played ") + android.text.format.DateUtils.getRelativeTimeSpanString(a.used, System.currentTimeMillis(), android.text.format.DateUtils.DAY_IN_MILLIS).toString().toLowerCase(Locale.getDefault()); }
+    /** A heart on a favorite, a clock on what is for later. */
+    private void marks(Canvas c, App a, float x, float y, float k) {
+      if (a.pin != Long.MAX_VALUE && a.game != null) {
+        p.setColor(0xCC101425); c.drawCircle(x, y, 19 * k, p);
+        float s = 9.5f * k;
+        path.rewind(); path.moveTo(x, y + s); path.cubicTo(x - 2.1f * s, y - 0.4f * s, x - 0.9f * s, y - 1.5f * s, x, y - 0.45f * s); path.cubicTo(x + 0.9f * s, y - 1.5f * s, x + 2.1f * s, y - 0.4f * s, x, y + s); path.close();
+        p.setColor(0xFFFF5C7A); c.drawPath(path, p);
+        x -= 44 * k;
+      } else if (a.pin != Long.MAX_VALUE) { pinned(c, x, y - 3); return; }
+      if (a.game != null && later.contains(a.key)) {
+        p.setColor(0xCC101425); c.drawCircle(x, y, 19 * k, p);
+        p.setColor(0xFFFFFFFF); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.6f * k); c.drawCircle(x, y, 9.5f * k, p); c.drawLine(x, y, x, y - 6 * k, p); c.drawLine(x, y, x + 4.4f * k, y + 2 * k, p); p.setStyle(Paint.Style.FILL);
+      }
+    }
+    /** What others think of a game: the critics' number in a ring that fills with it, and the players' stars. False when nothing is known. */
+    private boolean score(Canvas c, Games.Game g, float x, float y) {
+      if (!ratings.on()) return false;
+      Ratings.Score s = ratings.of(g);
+      if (s == null) return false;
+      if (s.none()) { text(c, say("Chưa có đánh giá", "No ratings found"), x, y + 9, 25, Typeface.DEFAULT, 0x80FFFFFF, Paint.Align.LEFT); return true; }
+      if (s.critics >= 0) {
+        int color = s.critics >= 75 ? 0xFF5FD068 : s.critics >= 50 ? 0xFFFFC14D : 0xFFFF6B5E; // as Metacritic paints them
+        r.set(x + 3, y - 35, x + 73, y + 35);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(7); p.setStrokeCap(Paint.Cap.ROUND);
+        p.setColor(0x33FFFFFF); c.drawArc(r, 135, 270, false, p);
+        p.setColor(color); c.drawArc(r, 135, 270 * s.critics / 100f, false, p);
+        p.setStyle(Paint.Style.FILL); p.setStrokeCap(Paint.Cap.BUTT);
+        text(c, String.valueOf(s.critics), x + 38, y + 10, 29, medium, 0xFFFFFFFF, Paint.Align.CENTER);
+        text(c, "META", x + 38, y + 36, 14, medium, 0xB3FFFFFF, Paint.Align.CENTER);
+        x += 98;
+      }
+      if (s.votes > 0) {
+        for (int i = 0; i < 5; i++) star(c, x + 17 + i * 37, y - 12, 16, Math.max(0, Math.min(1, s.stars - i)));
+        text(c, String.format(Locale.ROOT, "%.1f", s.stars), x + 196, y - 2, 27, medium, 0xFFFFFFFF, Paint.Align.LEFT);
+        text(c, (s.votes >= 1000 ? String.format(Locale.ROOT, "%.1fk", s.votes / 1000f) : s.votes) + say(" người chơi  ·  RAWG", s.votes == 1 ? " player  ·  RAWG" : " players  ·  RAWG"), x + 2, y + 31, 22, Typeface.DEFAULT, 0x99FFFFFF, Paint.Align.LEFT);
+      } else text(c, "Metacritic  ·  RAWG", x, y + 9, 24, Typeface.DEFAULT, 0x99FFFFFF, Paint.Align.LEFT);
+      return true;
+    }
+    private void star(Canvas c, float x, float y, float big, float full) {
+      path.rewind();
+      for (int i = 0; i < 10; i++) { double a = -Math.PI / 2 + i * Math.PI / 5; float d = i % 2 == 0 ? big : big * 0.44f, px = x + d * (float) Math.cos(a), py = y + d * (float) Math.sin(a); if (i == 0) path.moveTo(px, py); else path.lineTo(px, py); }
+      path.close();
+      p.setColor(0x40FFFFFF); c.drawPath(path, p);
+      if (full <= 0) return;
+      c.save(); c.clipRect(x - big, y - big, x - big + 2 * big * full, y + big); p.setColor(0xFFFFC83D); c.drawPath(path, p); c.restore();
     }
     private void pinned(Canvas c, float x, float y) {
       p.setColor(0xB3101425); c.drawCircle(x, y + 3, 16, p);
@@ -1416,15 +1634,19 @@ public class Home extends Activity {
       if (b == null) b = face(a);
       float k = Math.min(DW / b.getWidth(), 400f / b.getHeight()), w = b.getWidth() * k, h = b.getHeight() * k;
       if (a.game == null) { w = h = 260; }
-      r.set(DX - 10, y - 4, DX + w + 10, y + h + 18); p.setColor(0x33000000); c.drawRoundRect(r, 30, 30, p);
-      r.set(DX, y, DX + w, y + h); picture(c, b, 20, a.game == null ? 1 : 1 - 0.78f * film.shown());
-      if (a.game != null) film.draw(c, p, DX, y, DW, h, u);
+      if (film.shown() > 0) { // the words stay readable over the game
+        int dark = Math.round(0xB8 * film.shown()) << 24 | 8;
+        p.setShader(new RadialGradient(DX + 190, y + h + 130, 470, new int[] {dark, dark, 8}, new float[] {0, 0.45f, 1}, Shader.TileMode.CLAMP)); c.drawRect(DX - 300, y, 1920, tall, p); p.setShader(null);
+      }
+      r.set(DX - 10, y - 4, DX + w + 10, y + h + 18); p.setColor(0x40000000); c.drawRoundRect(r, 30, 30, p);
+      r.set(DX, y, DX + w, y + h); picture(c, b, 20);
       y = lines(c, a.name, DX, y + h + 62, 36, medium, 0xFFFFFFFF, DW, 2, 44);
       if (a.game == null) { text(c, a.place == HIDDEN ? say("Chỉ trong Thư viện", "Only in the library") : say("Đang hiện ở màn chính", "On the home screen"), DX, y + 44, 26, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.LEFT); y += 44; }
       else {
         Games.Game g = a.game;
         short_(c, about(a), DX, y + 44, 27, 0xB3FFFFFF, DW, Paint.Align.LEFT);
         y += 44;
+        if (score(c, a.game, DX, y + 62)) y += 96;
       }
       float top = Math.min(y + 30, tall - FOOT - 86);
       goBox.set(DX, top, DX + 300, top + 68);
@@ -1443,6 +1665,7 @@ public class Home extends Activity {
         x = hint(c, x, y, 0, a.game == null ? say("Mở", "Open") : a.game.here ? say("Chơi", "Play") : say("Tải về", "Download"));
         x = hint(c, x, y, 2, say("Tùy chọn", "Options"));
       } else x = hint(c, x, y, 0, say("Chọn", "Select"));
+      if (a != null && a.game != null && libZone == GRID) x = hint(c, x, y, 5, a.pin == Long.MAX_VALUE ? say("Yêu thích", "Favorite") : say("Bỏ yêu thích", "Unfavorite"));
       if (drive.linked()) x = hint(c, x, y, 1, say("Đồng bộ Drive", "Sync Drive"));
       hint(c, x, y, 3, say("Quay lại", "Back"));
     }
@@ -1456,6 +1679,7 @@ public class Home extends Activity {
         c.drawCircle(m, y, 17, p);
         if (sign == 0) { c.drawLine(m - 7, y - 7, m + 7, y + 7, p); c.drawLine(m + 7, y - 7, m - 7, y + 7, p); }
         else if (sign == 1) c.drawRect(m - 7, y - 7, m + 7, y + 7, p);
+        else if (sign == 5) { path.rewind(); path.moveTo(m, y - 9); path.lineTo(m + 9, y + 6); path.lineTo(m - 9, y + 6); path.close(); c.drawPath(path, p); }
         else c.drawCircle(m, y, 8, p);
       }
       p.setStyle(Paint.Style.FILL);

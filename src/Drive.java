@@ -44,6 +44,8 @@ final class Drive {
     catch (IOException | RuntimeException e) { return new String[] {""}; }
   }
   private static String link() { return Cloud.folder(links()[0]); }
+  /** The player's key for the ratings, or null. Not on the main thread. */
+  static String rawg() { for (String s : links()) if (s.startsWith("rawg=") && s.length() > 5) return s.substring(5); return null; }
 
   private volatile boolean saving;
   /** Makes the saves here and in Google Drive the same. Quietly, unless something came or went wrong. */
@@ -54,11 +56,13 @@ final class Drive {
       int down = 0; String failed = null;
       try {
         String[] l = links();
-        if (l.length < 2 || !l[1].startsWith("https://script.google.com/")) return; // no script, no saves there
+        String script = null;
+        for (String s : l) if (s.startsWith("https://script.google.com/")) script = s;
+        if (script == null) return; // no script, no saves there
         File shared = Environment.getExternalStorageDirectory(), ra = new File(shared, "RetroArch/saves"), one = new File(Games.root(), "psp/PSP"), two = new File(shared, "PSP");
         Map<String, String> last = new HashMap<>();
         for (Map.Entry<String, ?> e : synced.getAll().entrySet()) last.put(e.getKey(), (String) e.getValue());
-        Saves.Did d = Saves.sync(Saves.find(ra, one, two), new Saves.Script(l[1]), last, away, ra, two.isDirectory() && !one.isDirectory() ? two : one, open());
+        Saves.Did d = Saves.sync(Saves.find(ra, one, two), new Saves.Script(script), last, away, ra, two.isDirectory() && !one.isDirectory() ? two : one, open());
         SharedPreferences.Editor ed = synced.edit();
         for (Map.Entry<String, String> e : last.entrySet()) ed.putString(e.getKey(), e.getValue());
         ed.apply();
@@ -138,6 +142,7 @@ final class Drive {
     looking = true; looked = t;
     seek.execute(() -> {
       int fresh = 0; boolean reached = false;
+      long began = SystemClock.elapsedRealtime();
       try {
         Map<String, String> seen = new TreeMap<>();
         List<Row> l = listing(folder, seen);
@@ -149,6 +154,7 @@ final class Drive {
         for (Row r : rows()) had.add(r.path);
         for (Row r : l) if (!had.contains(r.path)) fresh++;
         reached = true;
+        android.util.Log.i("Drive", "list: " + l.size() + " games, " + fresh + " new, " + (SystemClock.elapsedRealtime() - began) + " ms");
         if (news) { Files.write(list.toPath(), b.toString().getBytes(StandardCharsets.UTF_8)); rows = l; }
         if (!seen.equals(art())) {
           StringBuilder a = new StringBuilder();

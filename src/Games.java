@@ -27,7 +27,7 @@ final class Games {
   static final class Game {
     final Sys sys; final String path, title, art; final File file; final long size; final boolean here;
     String id; // in Google Drive, when it is there
-    int tint; // the cover's colour, once it is known
+    int tint, other; // the cover's two colours, once they are known
     Game(Sys sys, String path, File file, String art, long size, boolean here) { this.sys = sys; this.path = path; this.file = file; this.art = art; this.size = size; this.here = here; title = Match.title(file.getName()); }
     String key() { return "game:" + path; }
   }

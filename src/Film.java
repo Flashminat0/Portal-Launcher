@@ -8,7 +8,7 @@ import android.widget.FrameLayout;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** A moment of the picked game, played where its cover is once the player has stayed on it for two seconds: a clip streamed from the
+/** A moment of the picked game, faintly behind the home screen once the player has stayed on it for two seconds: a clip streamed from the
  *  player's Google Drive, else its title and a scene from it, slowly moving. Nothing of a clip is kept on the Portal. */
 final class Film implements TextureView.SurfaceTextureListener {
   private static final long WAIT = 2000, EACH = 4500; // before it starts; for one picture
@@ -33,8 +33,6 @@ final class Film implements TextureView.SurfaceTextureListener {
   Film(TextureView view, Covers covers, Drive drive, Feel feel, Runnable redraw) {
     this.view = view; this.covers = covers; this.drive = drive; this.feel = feel; this.redraw = redraw;
     view.setOpaque(false); view.setAlpha(0); view.setVisibility(View.GONE); view.setSurfaceTextureListener(this);
-    view.setClipToOutline(true);
-    view.setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), v.getWidth() / 24f); } });
   }
 
   /** The game the player is at now, or null for none. */
@@ -59,6 +57,7 @@ final class Film implements TextureView.SurfaceTextureListener {
   private void play(String id) {
     clip = id;
     view.setVisibility(View.VISIBLE);
+    redraw.run(); // gives it its place
     if (view.isAvailable()) open();
   }
   private void open() {
@@ -75,7 +74,7 @@ final class Film implements TextureView.SurfaceTextureListener {
       p.setVolume(v, v);
       p.setOnVideoSizeChangedListener((q, w, h) -> { if (q == player && w > 0 && h > 0) { ratio = w / (float) h; redraw.run(); } });
       p.setOnPreparedListener(q -> { if (q == player) q.start(); });
-      p.setOnInfoListener((q, what, x) -> { if (q == player && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { since = SystemClock.uptimeMillis(); view.animate().alpha(1).setDuration(350); redraw.run(); } return false; });
+      p.setOnInfoListener((q, what, x) -> { if (q == player && what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) { since = SystemClock.uptimeMillis(); view.setAlpha(1); redraw.run(); } return false; });
       p.setOnErrorListener((q, what, x) -> { android.util.Log.i("Film", g.title + ": " + what + " " + x); if (q == player) { end(); still(g); } return true; });
       p.prepareAsync();
     } catch (java.io.IOException | RuntimeException e) { android.util.Log.i("Film", g.title + ": " + e); end(); still(g); }
@@ -83,41 +82,58 @@ final class Film implements TextureView.SurfaceTextureListener {
   private void end() {
     MediaPlayer p = player;
     player = null; clip = null;
-    view.animate().cancel(); view.setAlpha(0); view.setVisibility(View.GONE);
+    view.setAlpha(0); view.setVisibility(View.GONE);
     if (p != null) { p.setOnErrorListener(null); new Thread(p::release).start(); } // it may take its time
   }
   void stop() { ui.removeCallbacks(begin); end(); key = null; game = null; stills = null; since = 0; }
 
   /** 0 before it is there, 1 when it is all there; the cover makes way by as much. */
-  float shown() { return since == 0 ? 0 : Math.min(1, (SystemClock.uptimeMillis() - since) / 350f); }
+  float shown() { return since == 0 ? 0 : Math.min(1, (SystemClock.uptimeMillis() - since) / 900f); }
   /** Whether the next picture is wanted soon. */
   boolean moving() { return since != 0 && (stills != null || shown() < 1); }
-  /** Puts it in the middle of the place of the cover, as wide as that is. u is the screen's scale. */
-  void draw(Canvas c, Paint p, float x, float y, float w, float h, float u) {
-    if (since == 0 && player == null) return;
-    float fw = Math.min(w, h * ratio), fh = fw / ratio;
-    box.set(x + (w - fw) / 2, y + (h - fh) / 2, x + (w + fw) / 2, y + (h + fh) / 2);
+  /** Lays it behind the home screen, against the right edge and as tall as that is. u is the screen's scale. Under what ground() draws. */
+  void draw(Canvas c, Paint p, float tall, float u) {
+    if (!on()) return;
+    float w = Math.max(1180, tall * ratio), h = w / ratio;
+    box.set(1920 - w, (tall - h) / 2, 1920, (tall + h) / 2);
     if (stills == null) {
       FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) view.getLayoutParams();
-      int a = Math.round(box.left * u), b = Math.round(box.top * u), d = Math.round(box.width() * u), e = Math.round(box.height() * u);
-      if (l.leftMargin != a || l.topMargin != b || l.width != d || l.height != e) { l.leftMargin = a; l.topMargin = b; l.width = d; l.height = e; ui.post(() -> { view.setLayoutParams(l); view.invalidateOutline(); }); }
+      int a = Math.round(box.left * u), b = Math.round(box.top * u), d = Math.round(w * u), e = Math.round(h * u);
+      if (l.leftMargin != a || l.topMargin != b || l.width != d || l.height != e) { l.leftMargin = a; l.topMargin = b; l.width = d; l.height = e; ui.post(() -> view.setLayoutParams(l)); }
       return;
     }
     long t = SystemClock.uptimeMillis() - since;
-    int n = stills.size(), i = (int) (t / EACH % n);
+    int n = stills.size(), at = (int) (t / EACH % n);
     float in = (t % EACH) / (float) EACH;
-    if (n > 1 && in < 0.12f && t > EACH) one(c, p, stills.get((i + n - 1) % n), 1, 1 + in); // the one before, under the new one
-    one(c, p, stills.get(i), n > 1 && t > EACH ? Math.min(1, in / 0.12f) : shown(), in);
+    if (n > 1 && in < 0.15f && t > EACH) one(c, p, stills.get((at + n - 1) % n), 1, 1 + in); // the one before, under the new one
+    one(c, p, stills.get(at), n > 1 && t > EACH ? Math.min(1, in / 0.15f) : 1, in);
   }
   private void one(Canvas c, Paint p, Bitmap b, float alpha, float in) {
-    float k = Math.max(box.width() / b.getWidth(), box.height() / b.getHeight()) * (1.02f + 0.05f * in);
-    BitmapShader s = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-    m.setScale(k, k); m.postTranslate(box.centerX() - b.getWidth() * k / 2, box.centerY() - b.getHeight() * k / 2);
-    s.setLocalMatrix(m);
-    p.setColor(0xFFFFFFFF); p.setAlpha(Math.round(255 * alpha)); p.setShader(s);
-    c.drawRoundRect(box, box.width() / 24, box.width() / 24, p);
-    p.setShader(null); p.setAlpha(255);
+    float k = Math.max(box.width() / b.getWidth(), box.height() / b.getHeight()) * (1.01f + 0.04f * in);
+    float w = b.getWidth() * k, h = b.getHeight() * k;
+    to.set(box.right - w, box.centerY() - h / 2, box.right, box.centerY() + h / 2); // it grows away from the edge
+    p.setShader(null); p.setColor(0xFFFFFFFF); p.setAlpha(Math.round(255 * alpha));
+    c.drawBitmap(b, null, to, p);
+    p.setAlpha(255);
   }
+  private final RectF to = new RectF();
+  /** The background over it: whole at the left, so that words are read, and thinner to the right, where the game comes through. */
+  void ground(Canvas c, Paint p, Bitmap back, float tall, RectF at) {
+    float s = shown(), from = Math.max(0, box.left);
+    int[] a = {alpha(1, s), alpha(0.96f, s), alpha(0.78f, s), alpha(0.5f, s), alpha(0.36f, s)};
+    BitmapShader b = new BitmapShader(back, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+    m.setScale(at.width() / back.getWidth(), at.height() / back.getHeight()); m.postTranslate(at.left, at.top); b.setLocalMatrix(m);
+    p.setColor(0xFFFFFFFF);
+    p.setShader(new ComposeShader(b, new LinearGradient(from, 0, 1920, 0, a, new float[] {0, 0.16f, 0.45f, 0.78f, 1}, Shader.TileMode.CLAMP), PorterDuff.Mode.DST_IN));
+    c.drawRect(0, 0, 1920, tall, p);
+    // darker along the top and the bottom, where the small words are
+    p.setShader(new LinearGradient(0, 0, 0, tall, new int[] {Math.round(0x8C * s) << 24 | 8, 8, 8, Math.round(0xA6 * s) << 24 | 8}, new float[] {0, 0.2f, 0.5f, 1}, Shader.TileMode.CLAMP));
+    c.drawRect(0, 0, 1920, tall, p);
+    p.setShader(null);
+  }
+  private static int alpha(float of, float s) { return Math.round(255 * (1 - (1 - of) * s)) << 24 | 0xFFFFFF; }
+  /** Whether there is, or soon will be, something behind the background. */
+  boolean on() { return since != 0 || player != null || clip != null; }
 
   @Override public void onSurfaceTextureAvailable(SurfaceTexture s, int w, int h) { open(); }
   @Override public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int h) {}

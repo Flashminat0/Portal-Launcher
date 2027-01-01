@@ -11,7 +11,7 @@ A light home screen for a PlayStation Portal that runs Android. It is made for t
 
 ## What it does
 
-- **One row of apps**, the last one opened comes first. Two tabs: Games and Media.
+- **For you** comes first: the game you played last, how much you played this week and what the most, your favorites and what you keep for later. Then **Games**, the ten you played last, and **Apps**.
 - **Your games as tiles**, each with its cover. A press opens the game itself in RetroArch or PPSSPP. See [Games](#games).
 - **Pin** an app and it stays in front.
 - **Library** with a tab for each console and one for the apps, what is on the Portal or in Google Drive, and the order you like.
@@ -98,6 +98,10 @@ To use the old one again, press Options on the keyboard and choose **Use another
 
 Covers come from the free collection of [libretro](https://thumbnails.libretro.com). For a game without one, press Options and **Choose a picture**. Opening the game you played last goes on where it was, as long as RetroArch is still open.
 
+### Ratings
+
+With a free key from [RAWG](https://rawg.io/apidocs) a game shows its Metacritic score in a ring and the players' stars. Put `rawg=` and your key on a line of its own in `ROMs/drive.txt`. Ratings are by [RAWG](https://rawg.io); only a game's name and console go there.
+
 ### Games in Google Drive
 
 The Portal has little room, so your games can stay in a Google Drive folder and come when you play them.
@@ -133,7 +137,8 @@ A game that is only in Google Drive has a cloud on it. Press it and it downloads
 | Triangle, or Home on the home screen | Quick controls |
 | Square | Look in Google Drive for new games, and sync the saves |
 | Options, or hold an app | App menu: where it shows, info, uninstall |
-| L1 / R1 | Games / Media, in the library the consoles |
+| L1 / R1 | For you / Games / Apps, in the library the consoles |
+| Triangle in the library | Favorite |
 | L2 / R2 | In the library, two rows up or down |
 | Up | Top bar: quick controls, settings, your picture, screen off |
 

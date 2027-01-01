@@ -50,9 +50,9 @@ final class Covers {
   }
   /** What lies behind the home screen for a game, in its cover's colour. */
   Bitmap back(Games.Game g) {
-    int color = g.tint != 0 ? g.tint : g.sys.color;
-    Bitmap b = backs.get(color);
-    if (b == null) backs.put(color, b = Home.backdrop(color));
+    int color = g.tint != 0 ? g.tint : g.sys.color, other = g.tint != 0 ? g.other : 0, k = color * 31 + other;
+    Bitmap b = backs.get(k);
+    if (b == null) backs.put(k, b = other == 0 ? Home.backdrop(color) : Home.backdrop(color, other));
     return b;
   }
   /** The whole cover, kept for one game only; null until it is read or when there is none. */
@@ -95,9 +95,9 @@ final class Covers {
   }
   private void show(Games.Game g, Bitmap cover) {
     Bitmap t = square(cover);
-    int color = Home.tint(t);
+    int[] two = Home.tints(t);
     ui.post(() -> {
-      g.tint = color; tiles.put(g.key(), t); tiles.remove("name " + g.key()); asked.remove(g.key()); // read again should memory let go of it
+      g.tint = two[0]; g.other = two[1]; tiles.put(g.key(), t); tiles.remove("name " + g.key()); asked.remove(g.key()); // read again should memory let go of it
       if (g.key().equals(bigKey)) bigKey = null; // read again
       ready.run();
     });
@@ -146,7 +146,7 @@ final class Covers {
           if (b == null) throw new FileNotFoundException(kind);
           write(f, p);
         }
-        l.add(b);
+        l.add(b.getHeight() > b.getWidth() ? Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight() / 2) : b); // two screens, one over the other: the upper one
       }
       catch (FileNotFoundException e) { kept.edit().putLong(kind + " " + g.key(), System.currentTimeMillis()).apply(); }
       catch (IOException | RuntimeException e) { android.util.Log.i("Covers", g.title + " " + kind + ": " + e); }
