@@ -115,6 +115,34 @@ final class Match {
     }
   }
 
+  /** Names of games made out of others, and which of them a file is. Their files are called all sorts of things, with a version, "final" or "by
+   *  somebody" behind; but a hack must not be taken for the game it was made of, or for its second part. */
+  static final class Made {
+    private static final Set<String> NOISE = new HashSet<>(Arrays.asList("pokemon", "complete", "completed", "final", "beta", "fixed", "english", "eng", "patched", "hack", "romhack", "rom", "gba", "gbc", "nds", "ds", "update", "chapter", "project", "demo"));
+    private final List<Set<String>> sets = new ArrayList<>(); private final List<String> joined = new ArrayList<>(); private final List<Integer> which = new ArrayList<>();
+    private static List<String> core(String name) {
+      List<String> w = words(name.replaceAll("(?i)[\\s_-]+\\(?v?\\d+(\\.\\d+)+[a-z]?\\)?(?![a-z0-9])", " ").replaceAll("(?i)(?<![a-z0-9])(v|beta\\s*)\\d+[a-z]?(?![a-z0-9])", " "));
+      List<String> l = new ArrayList<>(w);
+      l.removeAll(NOISE);
+      return l.isEmpty() ? w : l;
+    }
+    void add(String[] names, int of) { for (String n : names) { List<String> w = core(n + ".x"); sets.add(new HashSet<>(w)); joined.add(String.join("", w)); which.add(of); } }
+    int of(String file) {
+      List<String> w = core(file);
+      if (w.isEmpty()) return -1;
+      Set<String> mine = new HashSet<>(w);
+      String whole = String.join("", w);
+      boolean sure = words(file).contains("pokemon");
+      int best = -1, most = 0;
+      for (int i = 0; i < sets.size(); i++) {
+        if (joined.get(i).equals(whole)) return which.get(i);
+        Set<String> s = sets.get(i);
+        if (sure && s.size() > most && mine.size() <= s.size() + 3 && mine.containsAll(s) && numbers(mine).equals(numbers(s))) { most = s.size(); best = which.get(i); }
+      }
+      return best;
+    }
+  }
+
   private static boolean shares(String cover, List<String> words) {
     boolean any = false;
     for (String w : words) if (w.length() > 2) { any = true; if (cover.contains(w)) return true; }

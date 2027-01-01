@@ -14,12 +14,13 @@ import java.util.concurrent.*;
 import java.util.regex.*;
 
 /** The pictures of the games: the one chosen here, else the player's own in Google Drive, else the box from libretro's free collection, else
- *  the name on the console's colour. One is fetched when its game comes on the screen. Those of the home screen's games stay, and the ones chosen
- *  here; the others are only passing through: three days unseen, more than 20 MB of them, or little room on the Portal, and they go again. */
+ *  the name on the console's colour; a hack has its own in the player's list of hacks. One is fetched when its game comes on the screen, and only
+ *  once: then it stays. Only what failed is asked for again, after half an hour, and what was not there after a week, or when the player asks.
+ *  Should there be more than 60 MB of them, or little room on the Portal, those not seen for the longest go; never the home screen's. */
 final class Covers {
   private static final String FROM = "https://thumbnails.libretro.com/";
   private static final int TILE = 256, BIG = 640;
-  private static final long MOST = 20_000_000L; // for the covers that are only passing through
+  private static final long MOST = 60_000_000L, WAIT = 30 * 60_000L; // room for some hundred games; until what failed is asked again
   private static final long DAY = 24 * 3600_000L;
   private final Context c;
   private final Runnable ready; // on the main thread, when a picture has come
@@ -28,13 +29,15 @@ final class Covers {
   private final Handler ui = new Handler(Looper.getMainLooper());
   private final ExecutorService disk = Executors.newSingleThreadExecutor(), net = Executors.newSingleThreadExecutor(), drive = Executors.newFixedThreadPool(4);
   private final java.util.function.Function<Games.Game, String> own; // the player's picture in Google Drive
+  private final Hacks hacks;
   private final Set<String> asked = new HashSet<>();
+  private final Map<String, Long> failed = new ConcurrentHashMap<>(); // no network, or no answer: when
   private final LruCache<String, Bitmap> tiles = new LruCache<String, Bitmap>(48 << 10) { @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount() >> 10; } };
   private final LruCache<Integer, Bitmap> backs = new LruCache<>(6);
   private String bigKey; private Bitmap big;
 
-  Covers(Context c, java.util.function.Function<Games.Game, String> own, Runnable ready) {
-    this.c = c; this.own = own; this.ready = ready;
+  Covers(Context c, java.util.function.Function<Games.Game, String> own, Hacks hacks, Runnable ready) {
+    this.c = c; this.own = own; this.hacks = hacks; this.ready = ready;
     dir = new File(c.getFilesDir(), "covers"); dir.mkdirs();
     kept = c.getSharedPreferences("covers", 0);
     if (kept.getInt("asks", 0) < 2) { // what was noted as missing before the server was asked twice may well be there
@@ -77,17 +80,41 @@ final class Covers {
   private void read(Games.Game g) {
     Bitmap b = file(g).exists() ? BitmapFactory.decodeFile(file(g).getPath()) : null;
     if (b != null) { file(g).setLastModified(System.currentTimeMillis()); show(g, b); } // seen today
-    String id = own.apply(g), from = kept.getString("from " + g.key(), null);
-    if (id == null || CHOSEN.equals(from) || b != null && id.equals(from)) { if (b == null) look(g); return; }
+    String mine = own.apply(g), from = kept.getString("from " + g.key(), null);
+    Hacks.Hack h = mine == null ? hacks.of(g) : null;
+    String id = h != null && h.coverSize > 0 ? h.id() : mine;
+    if (id == null || CHOSEN.equals(from) || b != null && id.equals(from)) { if (b == null | afresh.remove(g.key())) look(g); return; }
+    afresh.remove(g.key());
+    if (waits(g.key())) return;
     drive.execute(() -> {
       try {
-        byte[] p = Cloud.small(id, 12 << 20);
+        byte[] p = mine == null ? Cloud.piece(h.pack, h.cover, h.coverSize) : Cloud.small(id, 12 << 20);
         Bitmap n = small(p);
         if (n == null) throw new IOException("not a picture");
         keep(g, n);
         kept.edit().putString("from " + g.key(), id).apply();
         show(g, n);
-      } catch (IOException | RuntimeException | OutOfMemoryError e) { android.util.Log.i("Covers", g.title + " in Drive: " + e); if (b == null) look(g); }
+      } catch (IOException | RuntimeException | OutOfMemoryError e) { android.util.Log.i("Covers", g.title + " in Drive: " + e); if (b == null && h == null) look(g); else failed.put(g.key(), System.currentTimeMillis()); }
+    });
+  }
+  private boolean waits(String what) { Long t = failed.get(what); return t != null && System.currentTimeMillis() - t < WAIT; }
+  /** The player asks: what failed or was not there is asked for once more. */
+  void retry() {
+    failed.clear(); asked.clear();
+    SharedPreferences.Editor e = kept.edit();
+    for (Map.Entry<String, ?> x : kept.getAll().entrySet()) if (x.getValue() instanceof Long) e.remove(x.getKey());
+    e.apply();
+  }
+  private final Set<String> afresh = ConcurrentHashMap.newKeySet();
+  /** Everything of one game once more, also when it was all there, and instead of a picture chosen here. The old cover shows until the new one is in. */
+  void refresh(Games.Game g) {
+    afresh.add(g.key());
+    disk.execute(() -> {
+      Hacks.Hack h = hacks.of(g);
+      for (String s : new String[] {"Titles", "Snaps", h == null ? "" : h.pack + h.scenes}) { Cloud.drop(new File(dir, name(g.key() + "#" + s))); failed.remove(s + " " + g.key()); failed.remove(name(g.key() + "#" + s)); }
+      failed.remove(g.key());
+      kept.edit().remove("from " + g.key()).remove(g.key()).remove("Titles " + g.key()).remove("Snaps " + g.key()).commit();
+      ui.post(() -> { asked.remove(g.key()); tiles.remove(g.key()); ready.run(); });
     });
   }
   private static final String CHOSEN = "chosen";
@@ -111,7 +138,7 @@ final class Covers {
   /** Looks online when there is a network, and again after a week for a game that had none. */
   private void look(Games.Game g) {
     long last = kept.getLong(g.key(), 0), now = System.currentTimeMillis();
-    if (last <= now && now - last < 7 * DAY) return;
+    if (last <= now && now - last < 7 * DAY || waits(g.key())) return;
     net.execute(() -> {
       try {
         String name = Match.best(g.file.getName(), list(g.art));
@@ -122,7 +149,7 @@ final class Covers {
         keep(g, b);
         show(g, b);
       } catch (IOException | RuntimeException e) {
-        android.util.Log.i("Covers", g.title + ": " + e); // no network: asked again when the player comes back
+        android.util.Log.i("Covers", g.title + ": " + e); failed.put(g.key(), System.currentTimeMillis());
       }
     });
   }
@@ -139,12 +166,14 @@ final class Covers {
   void stills(Games.Game g, java.util.function.Consumer<List<Bitmap>> then) {
     net.execute(() -> {
       List<Bitmap> l = new ArrayList<>();
+      Hacks.Hack h = hacks.of(g);
+      if (h != null && h.count > 0) { scenes(g, h, l); ui.post(() -> then.accept(l)); return; }
       for (String kind : new String[] {"Titles", "Snaps"}) try {
         File f = new File(dir, name(g.key() + "#" + kind));
         Bitmap b = f.exists() ? BitmapFactory.decodeFile(f.getPath()) : null;
         if (b != null) f.setLastModified(System.currentTimeMillis());
         else {
-          if (System.currentTimeMillis() - kept.getLong(kind + " " + g.key(), 0) < 7 * DAY) continue;
+          if (System.currentTimeMillis() - kept.getLong(kind + " " + g.key(), 0) < 7 * DAY || waits(kind + " " + g.key())) continue;
           String n = Match.best(g.file.getName(), list(g.art));
           byte[] p = n == null ? null : picture(g.art, kind, n);
           b = p == null ? null : BitmapFactory.decodeByteArray(p, 0, p.length);
@@ -154,20 +183,37 @@ final class Covers {
         l.add(b.getHeight() > b.getWidth() ? Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight() / 2) : b); // two screens, one over the other: the upper one
       }
       catch (FileNotFoundException e) { kept.edit().putLong(kind + " " + g.key(), System.currentTimeMillis()).apply(); }
-      catch (IOException | RuntimeException e) { android.util.Log.i("Covers", g.title + " " + kind + ": " + e); }
+      catch (IOException | RuntimeException e) { android.util.Log.i("Covers", g.title + " " + kind + ": " + e); failed.put(kind + " " + g.key(), System.currentTimeMillis()); }
       ui.post(() -> then.accept(l));
     });
+  }
+  /** A hack's scenes, which are one picture with all of them one under the other. */
+  private void scenes(Games.Game g, Hacks.Hack h, List<Bitmap> l) {
+    File f = new File(dir, name(g.key() + "#" + h.pack + h.scenes));
+    try {
+      Bitmap b = f.exists() ? BitmapFactory.decodeFile(f.getPath()) : null;
+      if (b != null) f.setLastModified(System.currentTimeMillis());
+      else {
+        if (waits(f.getName())) return;
+        byte[] p = Cloud.piece(h.pack, h.scenes, h.scenesSize);
+        b = BitmapFactory.decodeByteArray(p, 0, p.length);
+        if (b == null) throw new IOException("not a picture");
+        write(f, p);
+      }
+      int tall = b.getHeight() / h.count;
+      for (int i = 0; i < h.count; i++) l.add(Bitmap.createBitmap(b, 0, i * tall, b.getWidth(), tall));
+    } catch (IOException | RuntimeException e) { android.util.Log.i("Covers", g.title + " scenes: " + e); failed.put(f.getName(), System.currentTimeMillis()); }
   }
 
   /** Looks again, now that there may be a network. */
   void again() { asked.clear(); }
   private volatile Set<String> stay = new HashSet<>(); // the files of the games on the home screen
-  /** Which games keep their covers; the others' go when their time has come. */
+  /** Which games keep their covers whatever happens; of the others the longest unseen go when there are too many. */
   void tidy(List<Games.Game> home) {
     Set<String> s = new HashSet<>();
     for (Games.Game g : home) s.add(file(g).getName());
     stay = s;
-    disk.execute(() -> drop(System.currentTimeMillis() - 3 * DAY, MOST));
+    disk.execute(() -> drop(0, MOST));
   }
   /** The Portal is short of room: everything that can come again goes. Not on the main thread. */
   void lighten() { drop(Long.MAX_VALUE, 0); }

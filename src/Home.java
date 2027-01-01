@@ -44,6 +44,7 @@ public class Home extends Activity {
   private Film film;
   private Ratings ratings;
   private Notes notes;
+  private Hacks hacks;
   static Welcome welcome; // also what Wake shows, over a game
   private boolean front;
   private int battery = -1, loads;
@@ -56,7 +57,7 @@ public class Home extends Activity {
         charging = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
         checkBattery();
       }
-      else if (Intent.ACTION_TIME_TICK.equals(i.getAction()) && front && online()) drive.look(110_000, false); // every other minute, while the home screen is looked at
+      else if (Intent.ACTION_TIME_TICK.equals(i.getAction()) && front && online()) drive.look(600_000, false); // every ten minutes, while the home screen is looked at
       shelf.invalidate();
     }
   };
@@ -92,10 +93,11 @@ public class Home extends Activity {
     quick = new Quick(this, feel);
     walls = new Walls(this);
     drive = new Drive(this, fromDrive);
-    covers = new Covers(this, drive::picture, () -> shelf.pictures());
+    hacks = new Hacks(this);
+    covers = new Covers(this, drive::picture, hacks, () -> shelf.pictures());
     welcome = new Welcome(this, covers, new Silk());
     shelf = new Shelf(this);
-    ratings = new Ratings(this, drive::ratings, () -> shelf.invalidate(), () -> shelf.refresh());
+    ratings = new Ratings(this, drive::ratings, hacks, () -> shelf.invalidate(), () -> shelf.refresh());
     TextureView clip = new TextureView(this);
     film = new Film(clip, covers, drive, feel, () -> shelf.invalidate());
     android.widget.FrameLayout root = new android.widget.FrameLayout(this);
@@ -292,7 +294,7 @@ public class Home extends Activity {
     }).start();
   }
 
-  private void rate() { List<Games.Game> l = new ArrayList<>(); for (App a : games) if (a.game != null) l.add(a.game); ratings.all(l); }
+  private void rate() { List<Games.Game> l = new ArrayList<>(); for (App a : games) if (a.game != null) l.add(a.game); ratings.all(l); new Thread(() -> { if (hacks.look(drive.ratings("hacks"))) ui.post(() -> { covers.anew(); ratings.anew(); shelf.refresh(); }); }).start(); }
   private int finds;
   /** Looks through the games' folders, off the main thread; what was there keeps its tile. */
   private void findGames() {
@@ -362,6 +364,7 @@ public class Home extends Activity {
     if (!drive.linked() || drive.checking()) return;
     feel.play(Feel.PRESS);
     if (!online()) { fromDrive.checked(0, false, true); return; }
+    covers.retry(); ratings.retry();
     drive.look(0, true);
     tries = 0; ui.removeCallbacks(keepSaves); keepSaves.run();
   }
@@ -732,7 +735,7 @@ public class Home extends Activity {
       if (t == tab && screen != PAST) { changed(); return; }
       tab = t; screen = t == YOU ? HOME : LIBRARY; libZone = GRID;
       again();
-      if (t == PLAYED && online()) drive.look(15_000, false);
+      if (t == PLAYED && online()) drive.look(60_000, false);
     }
     private void menu(App a) { if (gone(a)) { feel.play(Feel.END); return; } feel.play(Feel.OPEN); menu = a; menuSel = 0; changed(); }
 
@@ -742,7 +745,7 @@ public class Home extends Activity {
       if (menu.act != null) return new String[] {say("Mở", "Open")};
       if (menu.game == null) return new String[] {say("Mở", "Open"), menu.pin == Long.MAX_VALUE ? say("Ghim lên đầu", "Pin to the front") : say("Bỏ ghim", "Unpin"), say("Thông tin, gỡ app", "Info, uninstall")};
       List<String> l = new ArrayList<>(Arrays.asList(menu.game.here ? say("Chơi", "Play") : say("Tải về và chơi", "Download and play"), menu.pin == Long.MAX_VALUE ? say("Thêm vào yêu thích", "Add to favorites") : say("Bỏ khỏi yêu thích", "Remove from favorites"),
-          later.contains(menu.key) ? say("Bỏ khỏi chơi sau", "Remove from play later") : say("Để chơi sau", "Play later"), say("Chọn ảnh bìa", "Choose a picture")));
+          later.contains(menu.key) ? say("Bỏ khỏi chơi sau", "Remove from play later") : say("Để chơi sau", "Play later"), say("Chọn ảnh bìa", "Choose a picture"), say("Tải lại hình ảnh", "Refresh artwork")));
       if (screen == LIBRARY) l.add(say("Lọc, xếp, đồng bộ…", "Filter, sort, sync…"));
       if (drive.state(menu.key) != Drive.NO) l.add(say("Dừng tải", "Stop the download")); else if (drive.canLeave(menu.game)) l.add(say("Xóa khỏi máy, vẫn còn trong Drive", "Remove from the Portal, keep in Drive"));
       return l.toArray(new String[0]);
@@ -752,13 +755,17 @@ public class Home extends Activity {
       feel.play(Feel.PRESS);
       App a = menu;
       menu = null;
-      if (a.game != null && screen != LIBRARY && i > 3) i++; // the list's menu is not there
+      if (a.game != null && screen != LIBRARY && i > 4) i++; // the list's menu is not there
       if (i == 0) open(a);
       else if (i == 1) pin(a);
       else if (a.game == null) details(a);
       else if (i == 2) playLater(a);
       else if (i == 3) { dressing = a.game; pickPicture(COVER); }
-      else if (i == 4) { view = true; menuSel = 0; }
+      else if (i == 4) {
+        if (!online()) { Toast.makeText(Home.this, say("Cần Wi-Fi để tải lại hình ảnh", "This needs Wi-Fi"), Toast.LENGTH_SHORT).show(); changed(); return; }
+        covers.refresh(a.game); ratings.refresh(a.game); film.again();
+      }
+      else if (i == 5) { view = true; menuSel = 0; }
       else if (drive.state(a.key) != Drive.NO) drive.stop(a.key);
       else drive.leave(a.game);
       changed();
@@ -1219,7 +1226,7 @@ public class Home extends Activity {
       boolean rated = score(c, g, GX, y + 64);
       Ratings.Score s = ratings.of(g);
       if (ratings.waitsForWords(g) && (s == null || s.words.isEmpty())) { blank(c, 600, y + 38, 860); blank(c, 600, y + 72, 610); }
-      else if (s != null && !s.words.isEmpty()) lines(c, s.words, rated ? 600 : GX + 2, y + 54, 24, Typeface.DEFAULT, 0xA6FFFFFF, 880, 2, 34);
+      else if (s != null && !s.words.isEmpty()) lines(c, s.words, rated ? 600 : GX + 2, y + 54, 24, Typeface.DEFAULT, 0xA6FFFFFF, rated ? 880 : 1180, 2, 34);
     }
 
     /** On a game that is not on the Portal: a cloud, or how much of it has come. */
@@ -1602,7 +1609,7 @@ public class Home extends Activity {
       if (!ratings.on()) return false;
       Ratings.Score s = ratings.of(g);
       boolean waits = ratings.waits(g), stars = s != null && s.votes > 0, critics = s != null && s.critics >= 0;
-      if (!waits && !stars && !critics) { if (s == null) return false; text(c, say("Chưa có đánh giá", "No ratings found"), x, y + 9, 25, Typeface.DEFAULT, 0x80FFFFFF, Paint.Align.LEFT); return true; }
+      if (!waits && !stars && !critics) { if (s == null || s.by.isEmpty()) return false; text(c, say("Chưa có đánh giá", "No ratings found"), x, y + 9, 25, Typeface.DEFAULT, 0x80FFFFFF, Paint.Align.LEFT); return true; }
       if (stars) {
         for (int i = 0; i < 5; i++) star(c, x + 17 + i * 37, y - 12, 16, Math.max(0, Math.min(1, s.stars - i)));
         text(c, String.format(Locale.ROOT, "%.1f", s.stars), x + 196, y - 2, 27, medium, 0xFFFFFFFF, Paint.Align.LEFT);

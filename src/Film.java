@@ -85,6 +85,8 @@ final class Film implements TextureView.SurfaceTextureListener {
     view.setAlpha(0); view.setVisibility(View.GONE);
     if (p != null) { p.setOnErrorListener(null); new Thread(p::release).start(); } // it may take its time
   }
+  /** From the start, with what is there now. */
+  void again() { Games.Game g = game; stop(); at(g); }
   void stop() { ui.removeCallbacks(begin); end(); key = null; game = null; stills = null; since = 0; }
 
   /** 0 before it is there, 1 when it is all there; the cover makes way by as much. */

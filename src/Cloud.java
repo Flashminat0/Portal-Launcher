@@ -95,6 +95,17 @@ final class Cloud {
     } finally { c.disconnect(); }
   }
 
+  /** A piece out of a large file. */
+  static byte[] piece(String id, long from, int size) throws IOException {
+    HttpURLConnection c = file(id, "bytes=" + from + "-" + (from + size - 1));
+    try (DataInputStream in = new DataInputStream(c.getInputStream())) {
+      if (c.getResponseCode() == 200) for (long left = from; left > 0; ) { int n = in.skipBytes((int) Math.min(left, 1 << 20)); if (n <= 0) throw new EOFException("cut short"); left -= n; } // the whole file came
+      byte[] b = new byte[size];
+      in.readFully(b);
+      return b;
+    } finally { c.disconnect(); }
+  }
+
   /** Deletes a file so that its room is free at once. Android on the Portal keeps the room of a file that an app has opened until the next
    *  restart, even when the file is gone; so it is emptied first. */
   static boolean drop(File f) {

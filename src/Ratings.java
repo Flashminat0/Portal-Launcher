@@ -26,6 +26,8 @@ final class Ratings {
   private final SharedPreferences kept, listed; // from RAWG; from the lists
   private final Runnable ready, sorted;
   private final java.util.function.Function<String, String> list;
+  private final Hacks hacks; // these are in no such place
+  private final Map<String, Long> failed = new ConcurrentHashMap<>(); // no answer: when; asked again after half an hour
   private final Handler ui = new Handler(Looper.getMainLooper());
   private final ExecutorService net = Executors.newFixedThreadPool(WAYS), look = Executors.newSingleThreadExecutor();
   private final Map<String, Score> known = new HashMap<>(), both = new HashMap<>(); // from RAWG; together with the lists
@@ -36,10 +38,16 @@ final class Ratings {
   private volatile String key;
 
   /** list: where a console's list is, or null. ready: something came; sorted: the lists were looked through. */
-  Ratings(Context c, java.util.function.Function<String, String> list, Runnable ready, Runnable sorted) { kept = c.getSharedPreferences("ratings", 0); listed = c.getSharedPreferences("listed", 0); this.list = list; this.ready = ready; this.sorted = sorted; lists = !listed.getAll().isEmpty(); }
+  Ratings(Context c, java.util.function.Function<String, String> list, Hacks hacks, Runnable ready, Runnable sorted) { this.hacks = hacks; kept = c.getSharedPreferences("ratings", 0); listed = c.getSharedPreferences("listed", 0); this.list = list; this.ready = ready; this.sorted = sorted; lists = !listed.getAll().isEmpty(); }
   void key(String k) { if (k != null && !k.equals(key)) { key = k; asked.clear(); } else key = k; }
   boolean on() { return key != null || lists; }
   void again() { asked.clear(); }
+  /** The list of hacks is another. */
+  void anew() { both.clear(); }
+  /** Asks once more about one game. */
+  void refresh(Games.Game g) { failed.remove(g.key()); asked.remove(g.key()); known.remove(g.key()); both.remove(g.key()); kept.edit().remove(g.key()).apply(); }
+  /** The player asks: what got no answer is asked once more. */
+  void retry() { failed.clear(); asked.clear(); }
 
   /** What is known of the game the player is at, or null; what is not yet is asked before everything else. On the main thread. */
   Score of(Games.Game g) { want(g, true); return have(g); }
@@ -47,6 +55,13 @@ final class Ratings {
   Score have(Games.Game g) {
     Score s = both.get(g.key());
     if (s != null) return s;
+    Hacks.Hack h = hacks.of(g);
+    if (h != null) { // the lists know the stars of some
+      String[] p = listed.getString(g.key(), "").split("\\|", -1);
+      s = p.length == 4 ? new Score(-1, Float.parseFloat(p[0]), Integer.parseInt(p[1]), false, h.score.kind, h.year, h.words, "LaunchBox") : h.score;
+      both.put(g.key(), s);
+      return s;
+    }
     Score web = web(g);
     String[] p = listed.getString(g.key(), "").split("\\|", -1);
     if (p.length == 4) { // the stars of whom more people voted for; a list's are for this very console
@@ -64,7 +79,7 @@ final class Ratings {
     if (had.startsWith("{")) try {
       JSONObject o = new JSONObject(had);
       s = new Score(o.getInt("critics"), (float) o.getDouble("stars"), o.getInt("votes"), o.getBoolean("other"), o.getString("kind"), o.getInt("year"), o.getString("words"), "RAWG");
-      if (o.optInt("v") == 2 && System.currentTimeMillis() - o.getLong("at") < (s.none() ? 14 : 60) * DAY) known.put(g.key(), s); // else it is asked again, and this shows until then
+      if (o.optInt("v") == 2 && (!s.none() || System.currentTimeMillis() - o.getLong("at") < 30 * DAY)) known.put(g.key(), s); // found once is enough; what nobody had rated is asked again after a month
     } catch (JSONException e) { s = null; }
     return s;
   }
@@ -75,7 +90,9 @@ final class Ratings {
   /** Gets what is not known of these games, little by little, behind the one the player is at. */
   void all(List<Games.Game> games) { for (Games.Game g : games) want(g, false); look.execute(() -> lists(games)); }
   private void want(Games.Game g, boolean first) {
-    if (key == null || known.containsKey(g.key())) return;
+    if (key == null || known.containsKey(g.key()) || hacks.of(g) != null) return;
+    Long no = failed.get(g.key());
+    if (no != null && System.currentTimeMillis() - no < 30 * 60_000L) return;
     boolean there = coming.contains(g.key()); // in the line, or asked right now
     if (!there && asked.add(g.key())) { web(g); if (known.containsKey(g.key())) return; coming.add(g.key()); if (first) line.addFirst(g); else line.addLast(g); }
     else if (there && first && !line.isEmpty() && !line.getFirst().key().equals(g.key())) for (Games.Game x : line) if (x.key().equals(g.key())) { line.remove(x); line.addFirst(x); break; }
@@ -147,7 +164,7 @@ final class Ratings {
         keep(g, all);
         ui.post(() -> { known.put(g.key(), all); both.remove(g.key()); });
       } else { keep(g, s); ui.post(() -> { known.put(g.key(), s); both.remove(g.key()); }); }
-    } catch (IOException | JSONException | RuntimeException e) { android.util.Log.i("Ratings", g.title + ": " + String.valueOf(e.getMessage()).replace(k, "…")); } // asked again when the player comes back
+    } catch (IOException | JSONException | RuntimeException e) { android.util.Log.i("Ratings", g.title + ": " + String.valueOf(e.getMessage()).replace(k, "…")); failed.put(g.key(), System.currentTimeMillis()); }
   }
   private static boolean bare(JSONObject o) { return o.isNull("metacritic") && o.optDouble("rating", 0) <= 0; }
   private static Score score(JSONObject o, boolean other, String words) throws JSONException {

@@ -134,6 +134,10 @@ A game that is only in Google Drive has a cloud on it. Press it and it downloads
 
 **Your own covers.** Put pictures in a folder `art` beside the others, named like the games (`art/gba/Name of the game.png`), or right beside a game. Each is fetched when its game comes on the screen. A game without one gets its cover from the free collection. Only the covers of the games on your home screen, and the ones you chose on the Portal, stay there; the others go again after three days, or sooner when room is short.
 
+**ROM hacks.** No collection knows the games players make out of others, so you can keep a list of them yourself: `ratings/hacks.tsv` in the shared folder. Each line has, with a tab between: the hack's names with `;` between them, its console (`gba`, `gbc`, `nds`), who made it, the year, `Beginner`, `Normal` or `Hard`, the number of the pack its pictures are in, where in it the cover begins and how long it is, the same for its scenes, how many scenes there are, and a few words about it. A pack is any large file with the pictures one after the other, named once at the top as `#pack`, its number and its id in Google Drive; the scenes of a hack are one picture, one under the other. A hack you add later is found by its name and filled in by itself.
+
+**Fetched once.** A cover, a scene or a rating that has come stays and is not asked for again. What failed is tried again after half an hour, what was nowhere to be found after a week, and both at once when you press Square. **Refresh artwork** in a game's Options gets everything of that game anew.
+
 **Saves, both ways.** A link cannot write, so this needs a small script in your own Google account: [docs/drive-saves.gs](docs/drive-saves.gs) says how. Saves go up after you play and come down when they are newer there. What gives way is kept: in your Google Drive's bin, or on the Portal.
 
 ### Optional
