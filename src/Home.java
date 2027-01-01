@@ -1611,8 +1611,8 @@ public class Home extends Activity {
       if (s.votes > 0) {
         for (int i = 0; i < 5; i++) star(c, x + 17 + i * 37, y - 12, 16, Math.max(0, Math.min(1, s.stars - i)));
         text(c, String.format(Locale.ROOT, "%.1f", s.stars), x + 196, y - 2, 27, medium, 0xFFFFFFFF, Paint.Align.LEFT);
-        text(c, (s.votes >= 1000 ? String.format(Locale.ROOT, "%.1fk", s.votes / 1000f) : s.votes) + say(" người chơi  ·  RAWG", s.votes == 1 ? " player  ·  RAWG" : " players  ·  RAWG"), x + 2, y + 31, 22, Typeface.DEFAULT, 0x99FFFFFF, Paint.Align.LEFT);
-      } else text(c, "Metacritic  ·  RAWG", x, y + 9, 24, Typeface.DEFAULT, 0x99FFFFFF, Paint.Align.LEFT);
+        text(c, (s.votes >= 1000 ? String.format(Locale.ROOT, "%.1fk", s.votes / 1000f) : s.votes) + (s.other ? say(" trên máy khác  ·  RAWG", " on other consoles  ·  RAWG") : say(" người chơi  ·  RAWG", s.votes == 1 ? " player  ·  RAWG" : " players  ·  RAWG")), x + 2, y + 31, 22, Typeface.DEFAULT, 0x99FFFFFF, Paint.Align.LEFT);
+      } else text(c, s.other ? say("Trên máy khác  ·  RAWG", "On other consoles  ·  RAWG") : "Metacritic  ·  RAWG", x, y + 9, 24, Typeface.DEFAULT, 0x99FFFFFF, Paint.Align.LEFT);
       return true;
     }
     private void star(Canvas c, float x, float y, float big, float full) {

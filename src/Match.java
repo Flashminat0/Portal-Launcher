@@ -72,6 +72,21 @@ final class Match {
     return null;
   }
 
+  /** Which of the rated games a file is, or -1. The same words, when somebody rated it; else the best known one that has all its words and
+   *  few more, since two versions of a game often share an entry ("FireRed, LeafGreen"). weight: how many rated each. */
+  static int rated(String file, List<String> names, List<Integer> weight) {
+    Set<String> mine = new HashSet<>(words(file));
+    int same = -1, wide = -1;
+    for (int i = 0; i < names.size(); i++) {
+      Set<String> w = new HashSet<>(words(names.get(i)));
+      if (mine.isEmpty() || w.isEmpty() || !numbers(mine).equals(numbers(w))) continue;
+      boolean equal = w.equals(mine) || String.join("", words(names.get(i))).equals(String.join("", words(file)));
+      if (equal) { if (same < 0 || weight.get(i) > weight.get(same)) same = i; }
+      else if (w.containsAll(mine) && w.size() <= mine.size() + 2 && mine.size() > 1) { if (wide < 0 || weight.get(i) > weight.get(wide)) wide = i; }
+    }
+    return same >= 0 && (weight.get(same) >= 5 || wide < 0 || weight.get(wide) < 5) ? same : wide >= 0 ? wide : same;
+  }
+
   private static boolean shares(String cover, List<String> words) {
     boolean any = false;
     for (String w : words) if (w.length() > 2) { any = true; if (cover.contains(w)) return true; }
