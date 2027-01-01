@@ -1,0 +1,216 @@
+package com.kyozx.portalhome;
+
+import android.content.*;
+import android.graphics.*;
+import android.net.Uri;
+import android.os.*;
+import android.text.*;
+import android.util.LruCache;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.regex.*;
+
+/** The pictures of the games: the player's own, else the box from libretro's free collection, else the name on the console's colour.
+ *  A cover is looked for once and kept; only the game's name as listed there goes online. */
+final class Covers {
+  private static final String FROM = "https://thumbnails.libretro.com/";
+  private static final int TILE = 256, BIG = 720;
+  private static final long DAY = 24 * 3600_000L;
+  private final Context c;
+  private final Runnable ready; // on the main thread, when a picture has come
+  private final File dir;
+  private final SharedPreferences kept; // games without a cover, with the day it was looked for, and the colours
+  private final Handler ui = new Handler(Looper.getMainLooper());
+  private final ExecutorService disk = Executors.newSingleThreadExecutor(), net = Executors.newSingleThreadExecutor();
+  private final Set<String> asked = new HashSet<>();
+  private final LruCache<String, Bitmap> tiles = new LruCache<String, Bitmap>(48 << 10) { @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount() >> 10; } };
+  private final LruCache<Integer, Bitmap> backs = new LruCache<>(6);
+  private String bigKey; private Bitmap big;
+
+  Covers(Context c, Runnable ready) {
+    this.c = c; this.ready = ready;
+    dir = new File(c.getFilesDir(), "covers"); dir.mkdirs();
+    kept = c.getSharedPreferences("covers", 0);
+  }
+
+  /** The square picture of a game: at once the one in memory, else the name, and the cover as soon as it is read. */
+  Bitmap tile(Games.Game g) {
+    Bitmap b = tiles.get(g.key());
+    if (b != null) return b;
+    if (asked.add(g.key())) disk.execute(() -> read(g));
+    b = tiles.get("name " + g.key());
+    if (b == null) tiles.put("name " + g.key(), b = named(g.title, g.sys.name, g.sys.color));
+    return b;
+  }
+  /** What lies behind the home screen for a game, in its cover's colour. */
+  Bitmap back(Games.Game g) {
+    int color = g.tint != 0 ? g.tint : g.sys.color;
+    Bitmap b = backs.get(color);
+    if (b == null) backs.put(color, b = Home.backdrop(color));
+    return b;
+  }
+  /** The whole cover, kept for one game only; null until it is read or when there is none. */
+  Bitmap big(Games.Game g) {
+    if (g.key().equals(bigKey)) return big;
+    bigKey = g.key(); big = null;
+    disk.execute(() -> {
+      Bitmap b = BitmapFactory.decodeFile(file(g).getPath());
+      ui.post(() -> { if (b != null && g.key().equals(bigKey)) { big = b; ready.run(); } });
+    });
+    return null;
+  }
+
+  private File file(Games.Game g) { return new File(dir, UUID.nameUUIDFromBytes(g.key().getBytes(StandardCharsets.UTF_8)) + ".jpg"); }
+
+  private void read(Games.Game g) {
+    Bitmap b = BitmapFactory.decodeFile(file(g).getPath());
+    if (b == null) { look(g); return; }
+    show(g, b);
+  }
+  private void show(Games.Game g, Bitmap cover) {
+    Bitmap t = square(cover);
+    int color = Home.tint(t);
+    ui.post(() -> {
+      g.tint = color; tiles.put(g.key(), t); tiles.remove("name " + g.key()); asked.remove(g.key()); // read again should memory let go of it
+      if (g.key().equals(bigKey)) bigKey = null; // read again
+      ready.run();
+    });
+  }
+
+  /** Looks online when there is a network, and again after a week for a game that had none. */
+  private void look(Games.Game g) {
+    long last = kept.getLong(g.key(), 0), now = System.currentTimeMillis();
+    if (last <= now && now - last < 7 * DAY) return;
+    net.execute(() -> {
+      try {
+        String name = Match.best(g.file.getName(), list(g.art));
+        if (name == null) { kept.edit().putLong(g.key(), now).apply(); return; }
+        byte[] png = get(FROM + Uri.encode(g.art) + "/Named_Boxarts/" + Uri.encode(name) + ".png", 8 << 20);
+        Bitmap b = BitmapFactory.decodeByteArray(png, 0, png.length);
+        if (b == null) throw new IOException("not a picture: " + name);
+        keep(g, b);
+        show(g, b);
+      } catch (IOException | RuntimeException e) {
+        android.util.Log.i("Covers", g.title + ": " + e); // no network: asked again when the player comes back
+      }
+    });
+  }
+  /** Looks again, now that there may be a network. */
+  void again() { asked.clear(); }
+
+  private final Map<String, List<String>> lists = new HashMap<>(); // on the net thread only
+  private List<String> list(String art) throws IOException {
+    List<String> l = lists.get(art);
+    if (l != null) return l;
+    File f = new File(dir, art + ".txt");
+    if (!f.exists() || System.currentTimeMillis() - f.lastModified() > 30 * DAY) {
+      StringBuilder names = new StringBuilder();
+      try {
+        Matcher m = Pattern.compile("href=\"([^\"]+)\\.png\"").matcher(new String(get(FROM + Uri.encode(art) + "/Named_Boxarts/", 16 << 20), StandardCharsets.UTF_8));
+        while (m.find()) names.append(Uri.decode(m.group(1))).append('\n');
+        if (names.length() == 0) throw new IOException("no list of covers");
+        write(f, names.toString().getBytes(StandardCharsets.UTF_8));
+      } catch (IOException e) { if (!f.exists()) throw e; } // an old list is better than none
+    }
+    l = Arrays.asList(new String(java.nio.file.Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).split("\n"));
+    lists.put(art, l);
+    return l;
+  }
+
+  private static byte[] get(String from, int most) throws IOException {
+    HttpURLConnection u = (HttpURLConnection) new URL(from).openConnection();
+    u.setConnectTimeout(10000); u.setReadTimeout(20000);
+    try {
+      if (u.getResponseCode() != 200) throw new IOException("HTTP " + u.getResponseCode());
+      ByteArrayOutputStream o = new ByteArrayOutputStream();
+      try (InputStream in = u.getInputStream()) { byte[] b = new byte[16384]; int n; while ((n = in.read(b)) > 0) { o.write(b, 0, n); if (o.size() > most) throw new IOException("too big"); } }
+      return o.toByteArray();
+    } finally { u.disconnect(); }
+  }
+  private static void write(File to, byte[] b) throws IOException {
+    File part = new File(to.getPath() + ".part");
+    try (FileOutputStream o = new FileOutputStream(part)) { o.write(b); }
+    if (!part.renameTo(to)) throw new IOException("not kept");
+  }
+  private void keep(Games.Game g, Bitmap b) throws IOException {
+    float k = Math.min(1, BIG / (float) Math.max(b.getWidth(), b.getHeight()));
+    Bitmap s = Bitmap.createBitmap(Math.max(1, Math.round(b.getWidth() * k)), Math.max(1, Math.round(b.getHeight() * k)), Bitmap.Config.ARGB_8888);
+    Canvas v = new Canvas(s);
+    v.drawColor(0xFF1C1F2A); // a cover with see-through corners
+    v.drawBitmap(b, null, new Rect(0, 0, s.getWidth(), s.getHeight()), new Paint(Paint.FILTER_BITMAP_FLAG));
+    ByteArrayOutputStream o = new ByteArrayOutputStream();
+    s.compress(Bitmap.CompressFormat.JPEG, 90, o);
+    write(file(g), o.toByteArray());
+  }
+
+  /** A picture of the player's own for a game. Not on the main thread. */
+  void take(Games.Game g, Uri from) throws IOException {
+    Bitmap b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.getContentResolver(), from), (d, info, s) -> {
+      d.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+      float k = BIG / (float) Math.max(info.getSize().getWidth(), info.getSize().getHeight());
+      if (k < 1) d.setTargetSize(Math.max(1, Math.round(info.getSize().getWidth() * k)), Math.max(1, Math.round(info.getSize().getHeight() * k)));
+    });
+    keep(g, b);
+    show(g, b);
+  }
+
+  /** A cover filling a square: cut when it nearly is one, else whole over itself, large and dark. */
+  static Bitmap square(Bitmap b) {
+    Bitmap out = Bitmap.createBitmap(TILE, TILE, Bitmap.Config.ARGB_8888);
+    Canvas v = new Canvas(out);
+    Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+    float w = b.getWidth(), h = b.getHeight(), fill = TILE / Math.min(w, h), fit = TILE / Math.max(w, h);
+    boolean near = Math.max(w, h) / Math.min(w, h) < 1.28f;
+    if (!near) { // blurred by going through a tiny picture
+      Bitmap tiny = Bitmap.createScaledBitmap(b, 12, 12, true);
+      v.drawBitmap(tiny, null, new RectF(0, 0, TILE, TILE), p);
+      v.drawColor(0x66000008);
+    }
+    float k = near ? fill : fit;
+    v.drawBitmap(b, null, new RectF((TILE - w * k) / 2, (TILE - h * k) / 2, (TILE + w * k) / 2, (TILE + h * k) / 2), p);
+    return out;
+  }
+  /** A tile with words on a colour, for what has no picture. */
+  static Bitmap named(String title, String under, int color) {
+    Bitmap b = Bitmap.createBitmap(TILE, TILE, Bitmap.Config.ARGB_8888);
+    Canvas v = new Canvas(b);
+    Paint p = new Paint(); p.setDither(true);
+    float[] h = new float[3]; Color.colorToHSV(color, h);
+    p.setShader(new LinearGradient(0, 0, TILE, TILE, Color.HSVToColor(new float[] {h[0], h[1], Math.min(1, h[2] * 1.15f)}), Color.HSVToColor(new float[] {(h[0] + 20) % 360, h[1], h[2] * 0.45f}), Shader.TileMode.CLAMP));
+    v.drawPaint(p);
+    TextPaint t = new TextPaint(Paint.ANTI_ALIAS_FLAG); t.setColor(0xFFFFFFFF); t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    StaticLayout s = null;
+    for (int size = 42; size >= 24; size -= 3) { // as large as fits
+      t.setTextSize(size);
+      s = StaticLayout.Builder.obtain(title, 0, title.length(), t, TILE - 40).setMaxLines(size > 24 ? 9 : 5).setEllipsize(TextUtils.TruncateAt.END).build();
+      float widest = 0; for (String w : title.split(" ")) widest = Math.max(widest, t.measureText(w));
+      if (s.getHeight() <= TILE - 84 && widest <= TILE - 40) break;
+    }
+    v.save(); v.translate(20, 22); s.draw(v); v.restore();
+    t.setTextSize(21); t.setColor(0xB3FFFFFF); t.setTypeface(Typeface.DEFAULT);
+    v.drawText(under, 20, TILE - 20, t);
+    return b;
+  }
+  /** A folder: up to four of what is in it, on the console's colour. */
+  static Bitmap folder(List<Bitmap> in, int color) {
+    Bitmap b = Bitmap.createBitmap(TILE, TILE, Bitmap.Config.ARGB_8888);
+    Canvas v = new Canvas(b);
+    float[] h = new float[3]; Color.colorToHSV(color, h);
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    p.setShader(new LinearGradient(0, 0, TILE, TILE, color, Color.HSVToColor(new float[] {h[0], h[1], h[2] * 0.5f}), Shader.TileMode.CLAMP));
+    v.drawPaint(p); p.setShader(null);
+    float edge = 24, gap = 14, one = (TILE - 2 * edge - gap) / 2;
+    Path path = new Path(); RectF r = new RectF();
+    for (int i = 0; i < 4; i++) {
+      float x = edge + i % 2 * (one + gap), y = edge + i / 2 * (one + gap);
+      r.set(x, y, x + one, y + one);
+      if (i >= in.size()) { p.setColor(0x24FFFFFF); v.drawRoundRect(r, 14, 14, p); p.setColor(0xFFFFFFFF); continue; }
+      path.rewind(); path.addRoundRect(r, 14, 14, Path.Direction.CW);
+      v.save(); v.clipPath(path); v.drawBitmap(in.get(i), null, r, p); v.restore();
+    }
+    return b;
+  }
+}

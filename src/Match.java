@@ -1,0 +1,76 @@
+package com.kyozx.portalhome;
+
+import java.text.Normalizer;
+import java.util.*;
+
+/** From a game's file name to the name to show and to its cover in a list of covers. Nothing of Android in here, so it can be tried on a computer. */
+final class Match {
+  private Match() {}
+
+  /** "1636 - Pokemon Fire Red (U)(Squirrels).gba" reads "Pokémon Fire Red". */
+  static String title(String file) {
+    String t = bare(file).replaceFirst("^(.*?), (The|A|An)\\b", "$2 $1").replaceAll("\\bPokemon\\b", "Pokémon").trim();
+    return t.isEmpty() ? file : t;
+  }
+  /** Without the ending, the words in brackets, a list's number in front and a version behind. */
+  private static String bare(String file) {
+    return file.replaceFirst("\\.[A-Za-z0-9]{1,6}$", "").replace('_', ' ').replaceAll("\\s*[\\[(][^\\])]*[\\])]", " ")
+        .replaceFirst("^\\d{4}\\s*-\\s*", "").replaceFirst("(?i)\\s+v\\d[\\d.]*[a-z]?\\s*$", "").replaceAll("\\s+", " ").trim();
+  }
+
+  private static final Set<String> SMALL = new HashSet<>(Arrays.asList("the", "a", "an", "of", "and", "version", "edition"));
+  /** The words that tell a game from another, without accents, signs or capitals. */
+  static List<String> words(String file) {
+    String s = Normalizer.normalize(bare(file), Normalizer.Form.NFD).replaceAll("\\p{M}+", "").replace("'", "").replace("&", " ")
+        .replaceAll("([a-z])([A-Z])", "$1 $2").toLowerCase(Locale.ROOT); // FireRed and Fire Red are one
+    List<String> w = new ArrayList<>();
+    for (String one : s.split("[^\\p{L}\\p{N}]+")) if (!one.isEmpty() && !SMALL.contains(one)) w.add(one);
+    return w;
+  }
+
+  /** The cover that fits a file best, or null. The same words win, then nearly the same; a 2 is never taken for a 1. */
+  static String best(String file, Collection<String> covers) {
+    List<String> mine = words(file);
+    if (mine.isEmpty()) return null;
+    Set<String> set = new HashSet<>(mine);
+    String joined = String.join("", mine), found = null;
+    double top = 0;
+    for (String c : covers) {
+      List<String> theirs = words(c);
+      if (theirs.isEmpty()) continue;
+      Set<String> other = new HashSet<>(theirs);
+      double like;
+      if (String.join("", theirs).equals(joined)) like = 2;
+      else if (other.equals(set)) like = 1.9;
+      else {
+        if (!numbers(set).equals(numbers(other))) continue;
+        int both = 0;
+        for (String w : set) if (other.contains(w)) both++;
+        like = both / (double) (set.size() + other.size() - both);
+        if (like < 0.75) continue;
+      }
+      like = like * 100 + side(file, c);
+      if (like > top) { top = like; found = c; }
+    }
+    return found;
+  }
+  private static Set<String> numbers(Set<String> words) {
+    Set<String> n = new HashSet<>();
+    for (String w : words) if (w.matches("\\d+|i{2,3}|iv|vi{0,3}|ix|x")) n.add(w);
+    return n;
+  }
+
+  /** Among covers of one game: the file's own region, then an ordinary release over a demo or a second printing. */
+  private static double side(String file, String cover) {
+    double s = 0;
+    String f = file.toLowerCase(Locale.ROOT), c = cover.toLowerCase(Locale.ROOT);
+    boolean japan = f.matches(".*[(\\[](j|japan)[)\\],].*"), europe = f.matches(".*[(\\[](e|europe)[)\\],].*");
+    if (c.contains("japan")) s += japan ? 6 : -2;
+    if (c.contains("europe")) s += europe ? 6 : 1;
+    if (c.contains("usa") || c.contains("world")) s += japan || europe ? 1 : 4;
+    boolean hack = c.contains("(hack");
+    if (hack) s -= f.contains("hack") ? -3 : 3;
+    for (String odd : new String[] {"alternate", "(demo", "(beta", "(proto", "(kiosk", "(pirate", "(unl", "switch", "virtual console", "(rev", "(aftermarket", "(sample"}) if (c.contains(odd) && !f.contains(odd)) s -= 3;
+    return s;
+  }
+}

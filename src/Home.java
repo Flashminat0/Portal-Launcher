@@ -15,11 +15,14 @@ import android.widget.Toast;
 import java.text.Collator;
 import java.util.*;
 
-/** The Portal's home screen, laid out as the console's: two tabs with a row of the chosen apps, last opened first, a library
- *  with every app, and a welcome screen when the Portal wakes on it. Nothing moves by itself, so it draws nothing while idle. */
+/** The Portal's home screen, laid out as the console's: two tabs with a row of games and the chosen apps, last opened first, a library
+ *  with a folder for each console and one for the apps, and a welcome screen when the Portal wakes on it. Nothing moves by itself, so it
+ *  draws nothing while idle. */
 public class Home extends Activity {
-  static final class App { ComponentName cn; UserHandle user; String name; Bitmap tile, back; long used, pin; int place; }
+  /** A tile: an app, or a game, or a folder of them, or something to do. */
+  static final class App { String key, name; ComponentName cn; UserHandle user; Bitmap tile, back; long used, pin; int place; Games.Game game; List<App> inside; Runnable act; }
   static final int HIDDEN = -1, GAMES = 0, MEDIA = 1;
+  private static final int MOST = 14; // games on the home screen, besides the pinned ones; the library has them all
 
   /** Vietnamese on a Portal set to Vietnamese, English on any other. */
   static boolean vi() { return Locale.getDefault().getLanguage().equals("vi"); }
@@ -27,7 +30,7 @@ public class Home extends Activity {
   static void missing(Context c) { Toast.makeText(c, say("Máy này không có mục cài đặt đó", "This system has no such settings screen"), Toast.LENGTH_SHORT).show(); }
   static String say(String vi, String en) { return vi() ? vi : en; }
 
-  private final List<App> apps = new ArrayList<>();
+  private final List<App> apps = new ArrayList<>(), installed = new ArrayList<>(), games = new ArrayList<>(); // the first is the other two together
   private final Handler ui = new Handler(Looper.getMainLooper());
   private SharedPreferences used, places, pins;
   private LauncherApps launcher;
@@ -35,6 +38,7 @@ public class Home extends Activity {
   private Feel feel;
   private Quick quick;
   private Walls walls;
+  private Covers covers;
   private boolean front;
   private int battery = -1, loads;
   private boolean charging, opened;
@@ -75,6 +79,7 @@ public class Home extends Activity {
     feel = new Feel(this);
     quick = new Quick(this, feel);
     walls = new Walls(this);
+    covers = new Covers(this, () -> shelf.pictures());
     shelf = new Shelf(this);
     setContentView(shelf);
     getWindow().setBackgroundDrawable(null); // the shelf covers it all
@@ -93,7 +98,9 @@ public class Home extends Activity {
     f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
     f.addAction(Intent.ACTION_BATTERY_CHANGED);
     registerReceiver(ticks, f);
+    covers.again();
     sort();
+    findGames();
     shelf.woke();
     if (opened) { opened = false; shelf.home(); }
   }
@@ -138,7 +145,7 @@ public class Home extends Activity {
 
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (!shelf.locked()) shelf.homeKey(front); else if (front) unlock(); }
   @Override protected void onResume() {
-    super.onResume(); ui.postDelayed(shown, 400); shelf.look(); shelf.invalidate(); shelf.removeCallbacks(tell); shelf.postDelayed(tell, 1500);
+    super.onResume(); playAgain(); ui.postDelayed(shown, 400); shelf.look(); shelf.invalidate(); shelf.removeCallbacks(tell); shelf.postDelayed(tell, 1500);
     // The welcome screen stands in for a swipe lock, so Android's own goes at once: anything Android asks at a wake (which app takes the
     // controller's USB signal) was closed behind it before it could be read. A PIN is still asked for when the player presses a button.
     KeyguardManager k = getSystemService(KeyguardManager.class);
@@ -151,7 +158,8 @@ public class Home extends Activity {
     Bitmap b = BitmapFactory.decodeFile(new java.io.File(getFilesDir(), "avatar.png").getPath());
     return b != null ? b : BitmapFactory.decodeResource(getResources(), R.drawable.avatar);
   }
-  private static final int FACE = 1, WALL = 2;
+  private static final int FACE = 1, WALL = 2, COVER = 3;
+  private Games.Game dressing; // the game a picture is being chosen for
   private final Updater updater = new Updater(this);
   void redraw() { shelf.changed(); }
   private String version; // asked once: the red dot needs it at every frame
@@ -172,6 +180,17 @@ public class Home extends Activity {
   @Override protected void onActivityResult(int what, int result, Intent d) {
     super.onActivityResult(what, result, d);
     if (result != RESULT_OK || d == null || d.getData() == null) return;
+    if (what == COVER) {
+      Games.Game g = dressing;
+      if (g != null) new Thread(() -> {
+        try { covers.take(g, d.getData()); }
+        catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
+          android.util.Log.w("Home", e);
+          ui.post(() -> Toast.makeText(this, say("Không đọc được ảnh này", "Could not read this picture"), Toast.LENGTH_SHORT).show());
+        }
+      }).start();
+      return;
+    }
     if (what == WALL) { new Thread(() -> {
       boolean ok = false;
       try { walls.take(d.getData()); ok = true; } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) { android.util.Log.w("Home", e); }
@@ -213,26 +232,70 @@ public class Home extends Activity {
         if (i.getComponentName().getPackageName().equals(getPackageName())) continue;
         App a = new App();
         a.cn = i.getComponentName();
+        a.key = a.cn.flattenToString();
         a.user = i.getUser();
         a.name = i.getLabel().toString();
         a.tile = tile(i.getIcon(480));
         a.back = backdrop(tint(a.tile));
-        a.place = places.getInt(a.cn.flattenToString(), usual(i.getApplicationInfo()));
+        a.place = places.getInt(a.key, usual(i.getApplicationInfo()));
         found.add(a);
       }
       ui.post(() -> {
         if (mine != loads) return;
-        apps.clear();
-        apps.addAll(found);
+        installed.clear();
+        installed.addAll(found);
         sort();
       });
     }).start();
   }
 
+  private int finds;
+  /** Looks through the games' folders, off the main thread; what was there keeps its tile. */
+  private void findGames() {
+    final int mine = ++finds;
+    new Thread(() -> {
+      List<Games.Game> found = Games.scan();
+      boolean allowed = Games.allowed();
+      ui.post(() -> {
+        if (mine != finds) return;
+        Map<String, App> had = new HashMap<>();
+        for (App a : games) had.put(a.key, a);
+        games.clear();
+        for (Games.Game g : found) {
+          App a = had.get(g.key());
+          if (a == null || a.game.size != g.size) {
+            a = new App();
+            a.key = g.key(); a.name = g.title; a.game = g;
+          }
+          a.place = places.getInt(a.key, GAMES);
+          games.add(a);
+        }
+        if (!allowed) games.add(asking());
+        sort();
+      });
+    }).start();
+  }
+  /** Until Android lets the launcher see the games' folders, a tile that asks for it. */
+  private App asking() {
+    App a = new App();
+    a.key = "ask"; a.name = say("Hiện trò chơi của tôi", "Show my games");
+    a.tile = Covers.named(a.name, say("Bấm để cho phép", "Press to allow"), 0xFF2A55B8);
+    a.back = backdrop(0xFF2A55B8);
+    a.place = places.getInt(a.key, GAMES);
+    a.act = () -> {
+      try { startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, android.net.Uri.parse("package:" + getPackageName()))); }
+      catch (ActivityNotFoundException e) { settings(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION); }
+    };
+    return a;
+  }
+  private boolean haveGames() { for (App a : games) if (a.game != null) return true; return false; }
+
   private void sort() {
-    for (App a : apps) { a.used = used.getLong(a.cn.flattenToString(), 0); a.pin = pins.getLong(a.cn.flattenToString(), Long.MAX_VALUE); }
+    apps.clear(); apps.addAll(games); apps.addAll(installed);
+    for (App a : apps) { a.used = used.getLong(a.key, 0); a.pin = pins.getLong(a.key, Long.MAX_VALUE); }
     Collator byName = Collator.getInstance();
-    apps.sort((a, b) -> a.pin != b.pin ? Long.compare(a.pin, b.pin) : a.used != b.used ? Long.compare(b.used, a.used) : byName.compare(a.name, b.name));
+    apps.sort((a, b) -> a.pin != b.pin ? Long.compare(a.pin, b.pin) : a.used != b.used ? Long.compare(b.used, a.used)
+        : (a.cn == null) != (b.cn == null) ? (a.cn == null ? -1 : 1) : byName.compare(a.name, b.name)); // games before apps never opened
     shelf.refresh();
   }
 
@@ -248,14 +311,14 @@ public class Home extends Activity {
   /** A pinned app stays in front of the others, in the order they were pinned; one that was only in the library comes out. */
   private void pin(App a) {
     boolean on = a.pin == Long.MAX_VALUE;
-    if (on) pins.edit().putLong(a.cn.flattenToString(), System.currentTimeMillis()).apply(); else pins.edit().remove(a.cn.flattenToString()).apply();
+    if (on) pins.edit().putLong(a.key, System.currentTimeMillis()).apply(); else pins.edit().remove(a.key).apply();
     if (on && a.place == HIDDEN) place(a, GAMES);
     sort();
   }
   private void place(App a, int where) {
     if (where == HIDDEN && a.pin != Long.MAX_VALUE) pin(a);
     a.place = where;
-    places.edit().putInt(a.cn.flattenToString(), where).apply();
+    places.edit().putInt(a.key, where).apply();
     shelf.refresh();
   }
 
@@ -310,11 +373,35 @@ public class Home extends Activity {
     return Color.HSVToColor(new float[] {hue, 0.72f, 0.58f});
   }
 
+  private Intent again; // the game just sent to RetroArch
+  private long sent;
+  private void play(App a) {
+    Intent i = Games.intent(this, a.game);
+    if (i == null) { Toast.makeText(this, say("Hãy cài ", "Install ") + Games.needs(a.game) + say(" trước", " first"), Toast.LENGTH_LONG).show(); return; }
+    try {
+      startActivity(i);
+      opened = true;
+      again = a.game.sys.core != null ? i : null; sent = SystemClock.uptimeMillis();
+      used.edit().putLong(a.key, System.currentTimeMillis()).apply();
+    } catch (RuntimeException e) {
+      android.util.Log.w("Home", e);
+      Toast.makeText(this, say("Không mở được ", "Could not open ") + a.name, Toast.LENGTH_SHORT).show();
+    }
+  }
+  /** RetroArch with another game still open only closes itself when it is sent a new one, and counts on being asked twice. */
+  private void playAgain() {
+    Intent i = again;
+    again = null;
+    if (i != null && SystemClock.uptimeMillis() - sent < 3000) ui.postDelayed(() -> { try { startActivity(i); } catch (RuntimeException e) { android.util.Log.w("Home", e); } }, 350);
+  }
+
   private void open(App a) {
+    if (a.act != null) { a.act.run(); return; }
+    if (a.game != null) { play(a); return; }
     try {
       launcher.startMainActivity(a.cn, a.user, null, null);
       opened = true;
-      used.edit().putLong(a.cn.flattenToString(), System.currentTimeMillis()).apply();
+      used.edit().putLong(a.key, System.currentTimeMillis()).apply();
     } catch (RuntimeException e) {
       Toast.makeText(this, say("Không mở được ", "Could not open ") + a.name, Toast.LENGTH_SHORT).show();
     }
@@ -357,6 +444,9 @@ public class Home extends Activity {
     private float u = 1, tall = 1080, pos, scroll, fade = 1;
     private int screen = HOME, tab, zone = ROW, sel, barSel = 3, hubSel, libSel, menuSel;
     private App menu; // the app whose menu is open
+    private String folder; // the one open in the library, or null for all of them
+    private int folderSel; // where it is among the others
+    private float folderScroll;
     private static final float BEAT = 2.1f, LIVELY = 25 * BEAT; // seconds
     private long wokeAt;
     private Bitmap back = blue, before = blue;
@@ -397,7 +487,7 @@ public class Home extends Activity {
           if (screen == LOCK || menu != null || panel || faces != null || about) return;
           int i = at(e.getX() / u, e.getY() / u);
           List<App> l = screen == LIBRARY ? all : row;
-          if (i < 0 || i >= l.size()) return;
+          if (i < 0 || i >= l.size() || l.get(i).inside != null) return;
           performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
           if (screen == LIBRARY) libSel = i; else { sel = i; zone = ROW; }
           menu(l.get(i));
@@ -408,33 +498,73 @@ public class Home extends Activity {
     void woke() { wokeAt = SystemClock.uptimeMillis(); invalidate(); }
     boolean locked() { return screen == LOCK; }
     void lock() { menu = null; panel = false; faces = null; about = false; screen = LOCK; changed(); fade = 1; } // at once: the first picture after a wake
-    void home() { menu = null; panel = false; faces = null; about = false; screen = HOME; zone = ROW; sel = 0; pos = 0; changed(); }
+    void home() { menu = null; panel = false; faces = null; about = false; screen = HOME; zone = ROW; sel = 0; pos = 0; if (folder != null) { folder = null; refresh(); } changed(); }
     void back() {
       if (faces != null) { feel.play(Feel.BACK); chooser(0); return; }
       if (about) { feel.play(Feel.BACK); about = false; changed(); return; }
       if (panel) { panel(false); return; }
       if (menu != null || screen == LIBRARY || screen == HOME && zone != ROW) feel.play(Feel.BACK);
       if (menu != null) menu = null;
+      else if (screen == LIBRARY && folder != null) { folder = null; libSel = folderSel; scroll = folderScroll; refresh(); }
       else if (screen == LIBRARY) { screen = HOME; zone = ROW; }
       else if (screen == HOME && zone != ROW) zone = ROW;
       changed();
     }
     /** The lists again after the apps, their order or their place changed; the picked app stays picked. */
     void refresh() {
-      App was = sel < row.size() ? row.get(sel) : null;
+      App was = sel < row.size() ? row.get(sel) : null, at = libSel < all.size() ? all.get(libSel) : null;
       row.clear(); all.clear(); shaders.clear(); // a shader keeps its picture, and the old ones are gone
-      for (App a : apps) { all.add(a); if (a.place == tab) row.add(a); }
-      Collator byName = Collator.getInstance();
-      all.sort((a, b) -> byName.compare(a.name, b.name));
-      int i = row.indexOf(was);
+      int shown = 0;
+      for (App a : apps) if (a.place == tab && (a.game == null || a.pin != Long.MAX_VALUE || shown++ < MOST)) row.add(a);
+      fill();
+      int i = find(row, was);
       sel = i >= 0 ? i : Math.min(sel, row.size());
-      libSel = clampLib(libSel);
+      i = find(all, at);
+      libSel = i >= 0 ? i : clampLib(libSel);
       changed();
     }
+    private int find(List<App> l, App a) { if (a != null) for (int i = 0; i < l.size(); i++) if (l.get(i).key.equals(a.key)) return i; return -1; }
+    /** The library: a folder for each console with games and one for the apps, or what is in the open one. Without games, just the apps. */
+    private void fill() {
+      Collator byName = Collator.getInstance();
+      Comparator<App> order = (a, b) -> byName.compare(a.name, b.name);
+      List<App> folders = new ArrayList<>();
+      if (haveGames()) for (Games.Sys s : Games.ALL) {
+        App f = folder(s.id, s.name);
+        for (App a : apps) if (a.game != null && a.game.sys == s) f.inside.add(a);
+        if (!f.inside.isEmpty()) folders.add(f);
+      }
+      App f = folder("apps", say("Ứng dụng", "Apps"));
+      for (App a : apps) if (a.game == null) f.inside.add(a);
+      folders.add(f);
+      App open = null;
+      for (App one : folders) if (one.key.equals("folder:" + folder)) open = one;
+      if (folders.size() == 1) { open = f; folder = null; } else if (open == null) folder = null; // its last game is gone
+      if (open == null) { all.addAll(folders); return; }
+      all.addAll(open.inside);
+      all.sort(order);
+    }
+    private App folder(String id, String name) { App f = new App(); f.key = "folder:" + id; f.name = name; f.place = HIDDEN; f.inside = new ArrayList<>(); return f; }
+    private void enter(App f) { folder = f.key.substring(7); folderSel = libSel; folderScroll = scroll; all.clear(); libSel = 0; scroll = 0; refresh(); }
+    /** A cover has come: it may be on a folder too. */
+    void pictures() { for (App a : all) if (a.inside != null) a.tile = null; changed(); }
+
+    /** What a tile shows. A game's cover is read when it is first on the screen. */
+    private Bitmap face(App a) {
+      if (a.game != null) return covers.tile(a.game);
+      if (a.inside != null && a.tile == null) {
+        List<Bitmap> four = new ArrayList<>();
+        int color = 0xFF3A4054;
+        for (App one : a.inside) { if (four.size() == 4) break; if (one.act == null) four.add(face(one)); if (one.game != null) color = one.game.sys.color; }
+        a.tile = Covers.folder(four, color);
+      }
+      return a.tile;
+    }
+    private Bitmap behind(App a) { return a.game != null ? covers.back(a.game) : a.back != null ? a.back : blue; }
 
     private void changed() {
       App a = menu != null ? menu : current();
-      Bitmap want = screen == LOCK ? gold : walls.now != null ? walls.now : screen == LIBRARY || a == null ? blue : a.back;
+      Bitmap want = screen == LOCK ? gold : walls.now != null ? walls.now : screen == LIBRARY || a == null ? blue : behind(a);
       if (want != back) { before = back; back = want; fade = 0; }
       setContentDescription(about ? aboutText(aboutSel) : faces != null ? faceName(faceSel) : panel ? quick.name(panelSel) + " " + quick.value(panelSel, online()) : menu != null ? items()[menuSel] : screen == LOCK ? say("Nhấn nút bất kỳ để bắt đầu", "Press any button to start")
           : zone == BAR && screen == HOME ? new String[] {say("Trò chơi", "Games"), say("Đa phương tiện", "Media"), say("Điều khiển nhanh", "Quick controls"), say("Cài đặt", "Settings"), say("Đổi ảnh đại diện", "Change the picture"), say("Tắt màn hình", "Turn screen off")}[barSel] : a == null ? say("Thư viện", "Library") : a.name);
@@ -448,10 +578,13 @@ public class Home extends Activity {
     private int clampLib(int i) { return (int) clamp(i, Math.max(1, all.size())); }
     private float end() { return Math.max(0, GY + (float) ((all.size() + COLS - 1) / COLS) * GH - tall + 20); }
     private void tab(int t) { feel.play(t == tab ? Feel.END : Feel.TAB); tab = t; sel = 0; pos = 0; refresh(); }
-    private void menu(App a) { feel.play(Feel.OPEN); menu = a; menuSel = 0; changed(); }
+    private void menu(App a) { if (a.inside != null) return; feel.play(Feel.OPEN); menu = a; menuSel = 0; changed(); }
 
-    // The menu of an app: open, the two places on the home screen (or away from it), Android's page for it.
+    // The menu of an app: open, the two places on the home screen (or away from it), Android's page for it. A game's: play, its place, its picture.
     private String[] items() {
+      String here = (menu.place == GAMES ? "✓  " : "") + say("Hiện ở màn chính", "Show on the home screen");
+      if (menu.act != null) return new String[] {say("Mở", "Open"), here};
+      if (menu.game != null) return new String[] {say("Chơi", "Play"), menu.pin == Long.MAX_VALUE ? say("Ghim lên đầu", "Pin to the front") : say("Bỏ ghim", "Unpin"), here, say("Chọn ảnh bìa", "Choose a picture")};
       return new String[] {say("Mở", "Open"), menu.pin == Long.MAX_VALUE ? say("Ghim lên đầu", "Pin to the front") : say("Bỏ ghim", "Unpin"), (menu.place == GAMES ? "✓  " : "") + say("Hiện ở Trò chơi", "Show in Games"),
           (menu.place == MEDIA ? "✓  " : "") + say("Hiện ở Đa phương tiện", "Show in Media"),
           (menu.place == HIDDEN ? "✓  " : "") + say("Chỉ để trong Thư viện", "Only in the Library"), say("Thông tin, gỡ app", "Info, uninstall")};
@@ -461,12 +594,14 @@ public class Home extends Activity {
       App a = menu;
       menu = null;
       if (i == 0) open(a);
+      else if (a.act != null || a.game != null && i == 2) place(a, a.place == GAMES ? HIDDEN : GAMES);
       else if (i == 1) pin(a);
+      else if (a.game != null) { dressing = a.game; pickPicture(COVER); }
       else if (i == 5) details(a);
       else place(a, i == 2 ? GAMES : i == 3 ? MEDIA : HIDDEN);
       changed();
     }
-    private void menuBox(int i) { float t = tall / 2 - 6 * 44 + 40 + i * 88; r.set(650, t, 1270, t + 80); }
+    private void menuBox(int i) { float t = tall / 2 - items().length * 44 + 40 + i * 88; r.set(650, t, 1270, t + 80); }
 
     private void press() {
       if (screen == LOCK) { unlock(); return; }
@@ -475,13 +610,13 @@ public class Home extends Activity {
       if (faces != null) { feel.play(Feel.PRESS); face(faceSel); return; }
       if (panel) { row(panelSel); return; }
       App a = current();
-      if (screen == LIBRARY) { if (a != null) { feel.play(Feel.PRESS); open(a); } return; }
+      if (screen == LIBRARY) { if (a != null && a.inside != null) { feel.play(Feel.OPEN); enter(a); } else if (a != null) { feel.play(Feel.PRESS); open(a); } return; }
       if (zone == BAR) {
         if (barSel < 2) { tab(barSel); return; }
         if (barSel == 2) { panel(true); return; }
         feel.play(Feel.PRESS);
         if (barSel == 5) Sleep.now(Home.this); else if (barSel == 4) chooser(FACE); else settings(Settings.ACTION_SETTINGS);
-      } else if (a == null) { feel.play(Feel.OPEN); screen = LIBRARY; libSel = 0; scroll = 0; changed(); }
+      } else if (a == null) { feel.play(Feel.OPEN); screen = LIBRARY; folder = null; all.clear(); libSel = 0; scroll = 0; refresh(); }
       else if (zone == HUB && hubSel == 1) menu(a);
       else { feel.play(Feel.PRESS); open(a); }
     }
@@ -690,7 +825,7 @@ public class Home extends Activity {
         return;
       }
       if (menu != null) {
-        for (int i = 0; i < 6; i++) { menuBox(i); if (r.contains(x, y)) { choose(i); return; } }
+        for (int i = 0; i < items().length; i++) { menuBox(i); if (r.contains(x, y)) { choose(i); return; } }
         back();
         return;
       }
@@ -761,7 +896,7 @@ public class Home extends Activity {
       if (about) { int n = dy != 0 ? Math.max(0, Math.min(2, aboutSel + dy)) : aboutSel; if (n != aboutSel) { aboutSel = n; feel.play(Feel.MOVE); changed(); } return; }
       if (faces != null) { int to = faceSel + dx + dy * 4, last = faces.length; if (dy > 0 && to > last && faceSel / 4 < last / 4) to = last; if (to >= 0 && to <= last) faceSel = to; }
       else if (panel) { do panelSel = (int) clamp(panelSel + dy, Quick.ROWS); while (!quick.has(panelSel)); } // the first and the last are always there
-      else if (menu != null) menuSel = (int) clamp(menuSel + dy, 6);
+      else if (menu != null) menuSel = (int) clamp(menuSel + dy, items().length);
       else if (screen == LIBRARY) {
         int to = libSel + dx + dy * COLS;
         if (dy > 0 && to >= all.size() && libSel / COLS < (all.size() - 1) / COLS) to = all.size() - 1;
@@ -798,6 +933,7 @@ public class Home extends Activity {
       p.setShader(null); p.setStyle(Paint.Style.FILL);
     }
     private void picture(Canvas c, Bitmap b, float round) {
+      if (shaders.size() > 150) shaders.clear(); // a long library: let go of the covers that went by
       BitmapShader t = shaders.computeIfAbsent(b, x -> new BitmapShader(x, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
       fit.setScale(r.width() / b.getWidth(), r.height() / b.getHeight());
       fit.postTranslate(r.left, r.top);
@@ -903,12 +1039,21 @@ public class Home extends Activity {
       App a = current();
       short_(c, a == null ? say("Thư viện", "Library") : a.name, LEFT + BIG + 24, TOP + BIG - 13, 30, 0xFFFFFFFF, 900, Paint.Align.LEFT);
       text(c, a == null ? say("Thư viện", "Library") : a.name, LEFT, tall - 366, 56, light, 0xFFFFFFFF, Paint.Align.LEFT);
-      if (a == null) { text(c, say("Tất cả app trên máy. Chọn app nào hiện ở màn chính tại đây.", "Every app on the Portal. Choose here which ones the home screen shows."), LEFT, tall - 304, 30, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.LEFT); return; }
+      if (a == null) { text(c, haveGames() ? say("Tất cả trò chơi và app trên máy.", "Every game and app on the Portal.") : say("Tất cả app trên máy. Chọn app nào hiện ở màn chính tại đây.", "Every app on the Portal. Choose here which ones the home screen shows."), LEFT, tall - 304, 30, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.LEFT); return; }
+      if (a.game != null) {
+        text(c, a.game.sys.name + "   ·   " + Games.size(a.game.size), LEFT, tall - 304, 30, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.LEFT);
+        Bitmap b = covers.big(a.game);
+        if (b != null) { // the whole cover at the right
+          float k = Math.min(520f / b.getWidth(), (tall - 490) / b.getHeight()), w = b.getWidth() * k, h = b.getHeight() * k, x = 1746 - w, y = 350 + (tall - 490 - h) / 2;
+          r.set(x - 14, y - 6, x + w + 14, y + h + 24); p.setColor(0x33000000); c.drawRoundRect(r, 34, 34, p);
+          r.set(x, y, x + w, y + h); picture(c, b, 20);
+        }
+      }
       openBox.set(LEFT, tall - 260, LEFT + 330, tall - 188);
       moreBox.set(LEFT + 348, tall - 260, LEFT + 420, tall - 188);
       p.setColor(0x2EFFFFFF);
       c.drawRoundRect(openBox, 36, 36, p); c.drawRoundRect(moreBox, 36, 36, p);
-      text(c, say("Mở", "Open"), openBox.centerX(), openBox.centerY() + 10, 29, medium, 0xFFFFFFFF, Paint.Align.CENTER);
+      text(c, a.game != null ? say("Chơi", "Play") : say("Mở", "Open"), openBox.centerX(), openBox.centerY() + 10, 29, medium, 0xFFFFFFFF, Paint.Align.CENTER);
       for (int i = -1; i < 2; i++) c.drawCircle(moreBox.centerX() + i * 10, moreBox.centerY(), 3, p);
       if (zone == HUB) { r.set(hubSel == 0 ? openBox : moreBox); ring(c, 36); }
     }
@@ -918,7 +1063,7 @@ public class Home extends Activity {
       if (l > 1920 || l + s < 0) return;
       r.set(l, TOP, l + s, TOP + s);
       if (i < row.size()) {
-        picture(c, row.get(i).tile, round);
+        picture(c, face(row.get(i)), round);
         if (row.get(i).pin != Long.MAX_VALUE) { // a pin in the corner
           float x = l + s - 22, y = TOP + 20;
           p.setColor(0xB3101425); c.drawCircle(x, y + 3, 15, p);
@@ -997,24 +1142,28 @@ public class Home extends Activity {
         App a = all.get(i);
         float x = GX + i % COLS * GW, y = GY + i / COLS * GH - scroll;
         if (y > tall || y + GH < 170) continue;
-        r.set(x, y, x + GS, y + GS); picture(c, a.tile, 30);
+        r.set(x, y, x + GS, y + GS); picture(c, face(a), 30);
         if (i == libSel) { r.set(x, y, x + GS, y + GS); ring(c, 30); }
         short_(c, a.name, x + 2, y + GS + 42, 28, i == libSel ? 0xFFFFFFFF : 0xB3FFFFFF, GS - 34, Paint.Align.LEFT);
-        if (a.place != HIDDEN) { // a small house: on the home screen
+        if (a.inside != null) text(c, String.valueOf(a.inside.size()), x + GS - 4, y + GS + 42, 26, Typeface.DEFAULT, 0x99FFFFFF, Paint.Align.RIGHT);
+        if (a.place != HIDDEN && a.game == null) { // a small house: on the home screen
           p.setColor(0xCCFFFFFF); float hx = x + GS - 14, hy = y + GS + 33;
           path.rewind(); path.moveTo(hx - 13, hy); path.lineTo(hx, hy - 12); path.lineTo(hx + 13, hy); path.lineTo(hx + 8, hy); path.lineTo(hx + 8, hy + 11); path.lineTo(hx - 8, hy + 11); path.lineTo(hx - 8, hy); path.close();
           c.drawPath(path, p);
         }
       }
       c.restore();
-      text(c, say("‹  Thư viện", "‹  Library"), GX - 4, 92, 46, light, 0xFFFFFFFF, Paint.Align.LEFT);
-      text(c, all.size() + say(" app. Giữ vào app hoặc bấm Options để chọn nơi hiện. Hình ngôi nhà: đang hiện ở màn chính.", " apps. Hold an app or press Options to choose where it shows. A house: on the home screen."), GX, 144, 27, Typeface.DEFAULT, 0xA6FFFFFF, Paint.Align.LEFT);
+      App first = all.isEmpty() ? null : all.get(0);
+      text(c, "‹  " + (folder == null ? say("Thư viện", "Library") : first != null && first.game != null ? first.game.sys.name : say("Ứng dụng", "Apps")), GX - 4, 92, 46, light, 0xFFFFFFFF, Paint.Align.LEFT);
+      if (folder == null && haveGames()) text(c, say("Chọn một máy để xem trò chơi.", "Choose a console to see its games."), GX, 144, 27, Typeface.DEFAULT, 0xA6FFFFFF, Paint.Align.LEFT);
+      else if (first != null && first.game != null) text(c, all.size() + (all.size() == 1 ? say(" trò chơi", " game") : say(" trò chơi", " games")) + say(". Bấm Options để ghim hoặc chọn ảnh bìa.", ". Press Options on one to pin it or choose its picture."), GX, 144, 27, Typeface.DEFAULT, 0xA6FFFFFF, Paint.Align.LEFT);
+      else text(c, all.size() + say(" app. Giữ vào app hoặc bấm Options để chọn nơi hiện. Hình ngôi nhà: đang hiện ở màn chính.", " apps. Hold an app or press Options to choose where it shows. A house: on the home screen."), GX, 144, 27, Typeface.DEFAULT, 0xA6FFFFFF, Paint.Align.LEFT);
       text(c, clock(), 1838, 74, 37, light, 0xFFFFFFFF, Paint.Align.RIGHT);
     }
 
     private void drawMenu(Canvas c) {
       p.setColor(0x99000000); c.drawRect(0, 0, 1920, tall, p);
-      float half = 6 * 44;
+      float half = items().length * 44;
       r.set(620, tall / 2 - half - 70, 1300, tall / 2 + half + 62); p.setColor(0xF21F2230); c.drawRoundRect(r, 28, 28, p);
       short_(c, menu.name, 680, tall / 2 - half + 4, 36, 0xFFFFFFFF, 560, Paint.Align.LEFT);
       String[] t = items();

@@ -17,9 +17,12 @@ final class Updater {
   private boolean busy;
   String label = start();
   Updater(Home h) { home = h; }
+  /** A build under another name has its own code: the original's releases would undo it. */
+  private boolean original() { return home.getPackageName().equals("com.kyozx.portalhome"); }
 
   private static String start() { return Home.say("Kiểm tra cập nhật", "Check for updates"); }
   void reset() {
+    if (!original()) { label = Home.say("Bản riêng, không tự cập nhật", "A build of your own, without updates"); return; }
     if (busy) return;
     if (url == null && waiting() != null) { url = kept().getString("url", null); found = waiting(); }
     label = url == null ? start() : Home.say("Cập nhật lên bản ", "Update to ") + found;
@@ -27,7 +30,7 @@ final class Updater {
 
   private static final long DAY = 24 * 3600_000L;
   private SharedPreferences kept() { return home.getSharedPreferences("updates", 0); }
-  boolean daily() { return kept().getBoolean("daily", true); }
+  boolean daily() { return original() && kept().getBoolean("daily", true); }
   void daily(boolean on) { kept().edit().putBoolean("daily", on).apply(); }
   /** The newer version last heard of, or null. */
   String waiting() { String s = kept().getString("newest", null); return s != null && newer(s, home.version()) ? s : null; }
@@ -40,7 +43,7 @@ final class Updater {
   }
 
   void press() {
-    if (busy) return;
+    if (busy || !original()) return;
     busy = true;
     if (url == null) { label = Home.say("Đang kiểm tra…", "Checking…"); run(this::check); }
     else { label = Home.say("Đang tải…", "Downloading…"); run(this::install); }
