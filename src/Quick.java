@@ -8,7 +8,7 @@ import android.provider.Settings;
 
 /** What the quick panel reads and changes. Nothing is changed unless its row is moved or pressed. */
 final class Quick {
-  static final int VOLUME = 0, LIGHT = 1, BLUETOOTH = 2, WIFI = 3, SOUND = 4, TOUCH = 5, LAMP = 6, KEYS = 7, WALL = 8, ABOUT = 9, ROWS = 10;
+  static final int VOLUME = 0, LIGHT = 1, BLUETOOTH = 2, WIFI = 3, SOUND = 4, TOUCH = 5, LAMP = 6, KEYS = 7, WALL = 8, SYNC = 9, ABOUT = 10, ROWS = 11;
   private final Activity a;
   private final AudioManager audio;
   private final Feel feel;
@@ -23,6 +23,7 @@ final class Quick {
       case WIFI: return "Wi-Fi";
       case SOUND: return Home.say("Tiếng khi bấm", "Button sounds");
       case WALL: return Home.say("Ảnh nền", "Background");
+      case SYNC: return Home.say("Đồng bộ Google Drive", "Sync Google Drive");
       case ABOUT: return Home.say("Cập nhật, thông tin", "Updates & about");
       case KEYS: return Home.say("Bàn phím tay cầm", "Controller keyboard");
       case LAMP: return Home.say("Đèn tay cầm", "Controller light");
@@ -49,9 +50,11 @@ final class Quick {
   }
 
   private final boolean[] has = new boolean[ROWS];
+  boolean drive; // whether there is a folder to look in
   /** Looks again at which rows this system can serve: Sony's own firmware has no Settings app. */
   void look() {
     java.util.Arrays.fill(has, true);
+    has[SYNC] = drive;
     has[LIGHT] = light() || opens(a, brightness());
     has[BLUETOOTH] = opens(a, new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
     has[WIFI] = opens(a, new Intent(Settings.ACTION_WIFI_SETTINGS));

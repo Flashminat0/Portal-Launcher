@@ -18,6 +18,7 @@ final class Signs {
       case Quick.LAMP: c.drawArc(6, 3, 18, 15, 130, 280, false, p); line(c, p, 8.2f, 13.7f, 9, 16, 15, 16, 15.8f, 13.7f); line(c, p, 9.5f, 19, 14.5f, 19); line(c, p, 10.5f, 21.5f, 13.5f, 21.5f); break;
       case Quick.KEYS: c.drawRoundRect(2.5f, 6, 21.5f, 18, 2, 2, p); for (int x = 6; x < 19; x += 3) c.drawPoint(x, 10, p); line(c, p, 8, 14, 16, 14); break;
       case Quick.WALL: c.drawRoundRect(3, 5, 21, 19, 2, 2, p); c.drawCircle(8.5f, 10, 1.5f, p); line(c, p, 4, 18, 10, 13, 14, 16, 17, 14, 21, 17); break;
+      case Quick.SYNC: c.drawArc(4.5f, 4.5f, 19.5f, 19.5f, 200, 130, false, p); c.drawArc(4.5f, 4.5f, 19.5f, 19.5f, 20, 130, false, p); line(c, p, 19.5f, 4.5f, 18.6f, 8.4f, 14.6f, 7.6f); line(c, p, 4.5f, 19.5f, 5.4f, 15.6f, 9.4f, 16.4f); break;
       default: line(c, p, 12, 4, 12, 15); line(c, p, 7, 10, 12, 15, 17, 10); line(c, p, 5, 20, 19, 20);
     }
     p.setStyle(Paint.Style.FILL); p.setStrokeCap(Paint.Cap.BUTT); p.setStrokeJoin(Paint.Join.MITER);

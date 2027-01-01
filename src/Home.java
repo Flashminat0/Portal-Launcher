@@ -276,7 +276,8 @@ public class Home extends Activity {
         free = room;
         sort();
         tidy();
-        drive.look();
+        quick.drive = drive.linked(); quick.look();
+        drive.look(60_000, false);
         arrived();
       });
     }).start();
@@ -285,6 +286,11 @@ public class Home extends Activity {
   private String wanted, came; // the game to open as soon as it is here; the one that just came
   private final Drive.Told fromDrive = new Drive.Told() {
     @Override public void listed() { findGames(); }
+    @Override public void checked(int fresh, boolean reached, boolean asked) {
+      shelf.invalidate();
+      if (fresh > 0) shelf.notice("Google Drive", fresh + say(" trò chơi mới", fresh == 1 ? " new game" : " new games"), Shelf.NOTE_GAME);
+      else if (asked) shelf.notice("Google Drive", reached ? say("Không có gì mới", "Nothing new, all up to date") : say("Không kết nối được", "Could not reach it, check the Wi-Fi"), Shelf.NOTE_GAME);
+    }
     @Override public void pictured() { covers.anew(); }
     @Override public void tight() { covers.lighten(); }
     @Override public void moved() { shelf.setKeepScreenOn(drive.busy()); shelf.invalidate(); } // asleep, the Wi-Fi would go too
@@ -306,6 +312,14 @@ public class Home extends Activity {
     int n = 0;
     for (App a : apps) if (a.game != null && (a.pin != Long.MAX_VALUE || a.used > 0 && n++ < MOST)) home.add(a.game); // in the home screen's order
     covers.tidy(home);
+  }
+  /** The sync button: what is new in Google Drive, and the saves, now. */
+  private void syncNow() {
+    if (!drive.linked() || drive.checking()) return;
+    feel.play(Feel.PRESS);
+    if (!online()) { fromDrive.checked(0, false, true); return; }
+    drive.look(0, true);
+    tries = 0; ui.removeCallbacks(keepSaves); keepSaves.run();
   }
   private String trouble;
   private int tries; // of keeping the saves, since the player came back
@@ -680,7 +694,7 @@ public class Home extends Activity {
         if (barSel == 2) { panel(true); return; }
         feel.play(Feel.PRESS);
         if (barSel == 5) Sleep.now(Home.this); else if (barSel == 4) chooser(FACE); else settings(Settings.ACTION_SETTINGS);
-      } else if (a == null) { feel.play(Feel.OPEN); screen = LIBRARY; folder = null; all.clear(); libSel = 0; scroll = 0; refresh(); }
+      } else if (a == null) { feel.play(Feel.OPEN); screen = LIBRARY; folder = null; all.clear(); libSel = 0; scroll = 0; refresh(); if (online()) drive.look(15_000, false); }
       else if (zone == HUB && hubSel == 1) menu(a);
       else { feel.play(Feel.PRESS); open(a); }
     }
@@ -803,6 +817,7 @@ public class Home extends Activity {
     private void row(int i) {
       feel.play(Feel.PRESS);
       if (i == Quick.WALL) chooser(WALL);
+      else if (i == Quick.SYNC) { syncNow(); changed(); }
       else if (i == Quick.ABOUT) { panel = false; about = true; aboutSel = 0; updater.reset(); changed(); }
       else { quick.press(i); changed(); }
     }
@@ -835,7 +850,7 @@ public class Home extends Activity {
         if (fresh) { p.setColor(0xFFFF4D4D); c.drawCircle(PANEL_L + 67, y - 14, 7, p); }
         p.setTypeface(Typeface.DEFAULT); p.setTextSize(27);
         float room = right - PANEL_L - 88 - (quick.slider(i) ? 0 : p.measureText(quick.name(i))) - 20;
-        short_(c, fresh ? say("Có bản ", "New: ") + updater.waiting() : i == Quick.ABOUT ? say("Bản ", "Version ") + version() : quick.value(i, online()), right, y + 9, 24, fresh ? 0xFFFFFFFF : 0x99FFFFFF, room, Paint.Align.RIGHT);
+        short_(c, fresh ? say("Có bản ", "New: ") + updater.waiting() : i == Quick.SYNC ? drive.checking() ? say("Đang kiểm tra…", "Checking…") : "" : i == Quick.ABOUT ? say("Bản ", "Version ") + version() : quick.value(i, online()), right, y + 9, 24, fresh ? 0xFFFFFFFF : 0x99FFFFFF, room, Paint.Align.RIGHT);
         Integer lamp = i == Quick.LAMP ? Lamp.color() : null; // the colour it has now
         if (lamp != null) { p.setColor(0xFF000000 | lamp); c.drawCircle(right - 34, y, 11, p); }
       }
@@ -897,6 +912,7 @@ public class Home extends Activity {
         back();
         return;
       }
+      if (screen == LIBRARY && drive.linked() && syncBox.contains(x, y)) { syncNow(); return; }
       if (screen == LIBRARY && y < 170) { back(); return; }
       int i = at(x, y);
       if (screen == LIBRARY) { if (i >= 0) { libSel = i; press(); } return; }
@@ -946,6 +962,7 @@ public class Home extends Activity {
         case KeyEvent.KEYCODE_BUTTON_B: if (first) back(); return true;
         case KeyEvent.KEYCODE_BUTTON_START: case KeyEvent.KEYCODE_MENU:
           if (first && menu == null && faces == null && !about && !panel && current() != null) menu(current()); return true;
+        case KeyEvent.KEYCODE_BUTTON_X: if (first && menu == null && faces == null && !about && !panel) syncNow(); return true;
         case KeyEvent.KEYCODE_BUTTON_Y: if (first && menu == null && faces == null && !about && screen == HOME) panel(!panel); return true;
         case KeyEvent.KEYCODE_BUTTON_L1: case KeyEvent.KEYCODE_BUTTON_R1:
           if (first && menu == null && faces == null && !about && !panel && screen == HOME) { zone = ROW; tab(k == KeyEvent.KEYCODE_BUTTON_L1 ? 0 : 1); } return true;
@@ -1242,6 +1259,15 @@ public class Home extends Activity {
       String s = all.size() + (all.size() == 1 ? say(" trò chơi", " game") : say(" trò chơi", " games"));
       return here == all.size() ? s : s + say(", trong máy có ", ", ") + here + say("", " on this Portal");
     }
+    private final RectF syncBox = new RectF(1376, 44, 1640, 108);
+    /** The sync button, with the controller's square on it. */
+    private void drawSync(Canvas c) {
+      boolean now = drive.checking();
+      p.setColor(now ? 0x1FFFFFFF : 0x2EFFFFFF); c.drawRoundRect(syncBox, 32, 32, p);
+      float y = syncBox.centerY(), x = syncBox.left + 40;
+      p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(now ? 0x80FFFFFF : 0xFFFFFFFF); c.drawRect(x - 10, y - 10, x + 10, y + 10, p); p.setStyle(Paint.Style.FILL);
+      text(c, now ? say("Đang xem…", "Checking…") : say("Đồng bộ", "Sync Drive"), x + 30, y + 10, 29, medium, now ? 0x99FFFFFF : 0xFFFFFFFF, Paint.Align.LEFT);
+    }
     private void drawLibrary(Canvas c) {
       c.save(); c.clipRect(0, 170, 1920, tall);
       for (int i = 0; i < all.size(); i++) {
@@ -1262,6 +1288,7 @@ public class Home extends Activity {
         }
       }
       c.restore();
+      if (drive.linked()) drawSync(c);
       App first = all.isEmpty() ? null : all.get(0);
       text(c, "‹  " + (folder == null ? say("Thư viện", "Library") : first != null && first.game != null ? first.game.sys.name : say("Ứng dụng", "Apps")), GX - 4, 92, 46, light, 0xFFFFFFFF, Paint.Align.LEFT);
       if (folder == null && haveGames()) text(c, say("Chọn một máy để xem trò chơi.", "Choose a console to see its games."), GX, 144, 27, Typeface.DEFAULT, 0xA6FFFFFF, Paint.Align.LEFT);

@@ -105,6 +105,8 @@ The Portal has little room, so your games can stay in a Google Drive folder and 
 2. Share it: **Anyone with the link**, as **Viewer**. Keep the link to yourself.
 3. Make a text file `ROMs/drive.txt` on the Portal with that link in it.
 
+The launcher looks for new games when you come back to it and when you open the library. To look at once, press Square or **Sync Google Drive** in Quick controls.
+
 A game that is only in Google Drive has a cloud on it. Press it and it downloads, then opens. 500 MB always stay free: when there is less, the games that came from Google Drive and were not played for the longest time leave the Portal again. Pinned games and games you copied yourself stay, and so do all saves.
 
 **Your own covers.** Put pictures in a folder `art` beside the others, named like the games (`art/gba/Name of the game.png`), or right beside a game. Each is fetched when its game comes on the screen. A game without one gets its cover from the free collection. Only the covers of the games on your home screen, and the ones you chose on the Portal, stay there; the others go again after three days, or sooner when room is short.
@@ -126,6 +128,7 @@ A game that is only in Google Drive has a cloud on it. Press it and it downloads
 | Cross | Open |
 | Circle | Back |
 | Triangle, or Home on the home screen | Quick controls |
+| Square | Look in Google Drive for new games, and sync the saves |
 | Options, or hold an app | App menu: where it shows, info, uninstall |
 | L1 / R1 | Games / Media |
 | Up | Top bar: quick controls, settings, your picture, screen off |

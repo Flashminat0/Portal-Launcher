@@ -14,7 +14,7 @@ final class Drive {
   static final long SPARE = 500_000_000L; // always left free
   static final int NO = 0, WAITS = 1, COMES = 2;
   /** What the home screen hears, on the main thread; only tight, when room is short, at once and where it happens. */
-  interface Told { void listed(); void moved(); void came(String key); void failed(Games.Game g, String why); void cleared(String title); void saved(int down, String failed); void pictured(); void tight(); }
+  interface Told { void listed(); void moved(); void came(String key); void failed(Games.Game g, String why); void cleared(String title); void saved(int down, String failed); void pictured(); void tight(); void checked(int fresh, boolean reached, boolean asked); }
   private static final class Row { final String path, id; final long size; Row(String path, String id, long size) { this.path = path; this.id = id; this.size = size; } }
 
   private final Told told;
@@ -22,7 +22,7 @@ final class Drive {
   private final File away; // saves that gave way to newer ones
   private final SharedPreferences kept, brought, used, pins, synced; // the folder; what came from it and when; the home screen's own two; the saves as both sides last had them
   private final Handler ui = new Handler(Looper.getMainLooper());
-  private final ExecutorService look = Executors.newSingleThreadExecutor(), net = Executors.newSingleThreadExecutor();
+  private final ExecutorService seek = Executors.newSingleThreadExecutor(), look = Executors.newSingleThreadExecutor(), net = Executors.newSingleThreadExecutor();
   private final Set<String> waiting = Collections.synchronizedSet(new LinkedHashSet<>()), stopped = Collections.synchronizedSet(new HashSet<>());
   private volatile List<Row> rows;
   private volatile Map<String, String> art; // the player's own pictures: console/name, or */name, to where it is
@@ -116,12 +116,19 @@ final class Drive {
     return out;
   }
 
-  /** Asks the folder what is in it, at most once a minute. */
-  void look() {
+  boolean linked() { return folder != null; }
+  /** Whether the player asked for a look that is still going on. */
+  boolean checking() { return asked; }
+  private volatile boolean asked;
+  /** Asks the folder what is in it, unless that was done less than gap ago; at once when it is the player who asks. */
+  void look(long gap, boolean player) {
     long t = SystemClock.elapsedRealtime();
-    if (folder == null || looking || looked != 0 && t - looked < 60_000) return;
+    if (folder == null) return;
+    if (player) { asked = true; told.moved(); }
+    if (looking || !player && looked != 0 && t - looked < gap) return;
     looking = true; looked = t;
-    look.execute(() -> {
+    seek.execute(() -> {
+      int fresh = 0; boolean reached = false;
       try {
         Map<String, String> seen = new TreeMap<>();
         List<Row> l = listing(folder, seen);
@@ -129,6 +136,10 @@ final class Drive {
         for (Row r : l) b.append(r.path).append('\t').append(r.id).append('\t').append(r.size).append('\n');
         for (Row r : rows()) old.append(r.path).append('\t').append(r.id).append('\t').append(r.size).append('\n');
         boolean news = !b.toString().contentEquals(old);
+        Set<String> had = new HashSet<>();
+        for (Row r : rows()) had.add(r.path);
+        for (Row r : l) if (!had.contains(r.path)) fresh++;
+        reached = true;
         if (news) { Files.write(list.toPath(), b.toString().getBytes(StandardCharsets.UTF_8)); rows = l; }
         if (!seen.equals(art())) {
           StringBuilder a = new StringBuilder();
@@ -138,7 +149,10 @@ final class Drive {
         }
         if (news) ui.post(told::listed);
       } catch (IOException | RuntimeException e) { android.util.Log.i("Drive", "list: " + e); } // the last list stays
-      finally { looking = false; }
+      finally {
+        int n = fresh; boolean ok = reached;
+        ui.post(() -> { boolean by = asked; asked = false; looking = false; told.checked(n, ok, by); }); // where look is called too, so neither misses the other
+      }
     });
   }
   private static final Set<String> ART = new HashSet<>(Arrays.asList("art", "covers", "cover", "boxart", "images", "pictures"));
@@ -157,11 +171,17 @@ final class Drive {
     if (!any) for (Cloud.Item i : top) if (i.folder && i.name.trim().equalsIgnoreCase("ROMs")) { top = Cloud.list(i.id); break; } // the whole folder was put inside the shared one
     Map<String, Long> sizes = new ConcurrentHashMap<>();
     for (Row r : rows()) if (r.size > 0) sizes.put(r.id, r.size);
-    List<Row> l = new ArrayList<>();
-    Set<String> had = new HashSet<>();
-    for (Cloud.Item i : top) if (i.folder) for (Games.Sys s : Games.ALL) for (String d : s.dirs) if (d.equalsIgnoreCase(i.name.trim())) walk(i.id, d, s, 0, l, had, seen);
-    for (Cloud.Item i : top) if (i.folder && ART.contains(i.name.trim().toLowerCase(Locale.ROOT))) pictures(i.id, "*", 0, seen);
-    ExecutorService four = Executors.newFixedThreadPool(4);
+    List<Row> l = Collections.synchronizedList(new ArrayList<>());
+    Set<String> had = ConcurrentHashMap.newKeySet();
+    Map<String, String> art = new ConcurrentHashMap<>();
+    List<Callable<Void>> ways = new ArrayList<>(); // all folders at once: one after the other took ten seconds
+    for (Cloud.Item i : top) if (i.folder) for (Games.Sys s : Games.ALL) for (String d : s.dirs) if (d.equalsIgnoreCase(i.name.trim())) ways.add(() -> { walk(i.id, d, s, 0, l, had, art); return null; });
+    for (Cloud.Item i : top) if (i.folder && ART.contains(i.name.trim().toLowerCase(Locale.ROOT))) ways.add(() -> { pictures(i.id, "*", 0, art); return null; });
+    ExecutorService four = Executors.newFixedThreadPool(8);
+    try { for (Future<Void> f : four.invokeAll(ways)) f.get(); }
+    catch (InterruptedException | ExecutionException e) { four.shutdownNow(); throw new IOException(e.getCause() != null ? e.getCause() : e); } // not half a list
+    seen.putAll(art);
+    l.sort(Comparator.comparing(r -> r.path));
     for (Row r : l) if (!sizes.containsKey(r.id)) four.execute(() -> { try { sizes.put(r.id, Cloud.size(r.id)); } catch (IOException e) { /* asked again when it is played */ } });
     four.shutdown();
     try { four.awaitTermination(3, TimeUnit.MINUTES); } catch (InterruptedException e) { throw new IOException(e); }
