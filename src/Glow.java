@@ -69,6 +69,7 @@ final class Glow extends Sheet {
     if (asking) return;
     h.feel.play(Feel.PRESS);
     int way = way(i);
+    if (i >= CARDS && i < OWN) hue = Tiles.hueOf(way); // the slider goes where that color is
     if (lamp.able()) { lamp.set(way); s.changed(); return; }
     asking = true; said = "Android asks now. Choose \"Always allow\", then Allow.";
     lamp.allow(how -> s.post(() -> {

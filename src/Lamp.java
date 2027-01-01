@@ -52,9 +52,9 @@ final class Lamp {
   }
   /** Once the launcher is there: the helper may have gone with a restart. */
   void begin(Runnable started) {
-    if (trying || !kept.getBoolean("allowed", false)) return;
+    if (trying) return;
     trying = true;
-    one.execute(() -> { if (!open() && admin.start(false) == Admin.READY) started.run(); if (open() && mode != LEFT) { sent = -1; show(mode); } trying = false; });
+    one.execute(() -> { if (!open() && kept.getBoolean("allowed", false) && admin.start(false) == Admin.READY) started.run(); if (open() && mode != LEFT) { sent = -1; show(mode); } trying = false; });
   }
   /** The player wants it and is there to allow it; then says how that went, on another thread. */
   void allow(java.util.function.IntConsumer then) {
