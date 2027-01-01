@@ -137,4 +137,13 @@ final class Cloud {
     for (Old o : by) { if (free >= need + spare) break; out.add(o); free += o.size; }
     return free >= need + spare ? out : null;
   }
+  /** Which small things kept for a while have had their time: not looked at since then, and the oldest ones over so many bytes. */
+  static List<Old> stale(List<Old> all, long since, long most) {
+    List<Old> by = new ArrayList<>(all), out = new ArrayList<>();
+    by.sort((a, b) -> Long.compare(a.last, b.last));
+    long sum = 0;
+    for (Old o : by) sum += o.size;
+    for (Old o : by) if (o.last < since || sum > most) { out.add(o); sum -= o.size; }
+    return out;
+  }
 }

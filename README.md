@@ -95,7 +95,7 @@ To use the old one again, press Options on the keyboard and choose **Use another
 
 3. On the home screen, press **Show my games** and allow access to files.
 
-Covers come from the free collection of [libretro](https://thumbnails.libretro.com) and are kept on the Portal. For a game without one, press Options and **Choose a picture**. Opening the game you played last goes on where it was, as long as RetroArch is still open.
+Covers come from the free collection of [libretro](https://thumbnails.libretro.com). For a game without one, press Options and **Choose a picture**. Opening the game you played last goes on where it was, as long as RetroArch is still open.
 
 ### Games in Google Drive
 
@@ -107,7 +107,7 @@ The Portal has little room, so your games can stay in a Google Drive folder and 
 
 A game that is only in Google Drive has a cloud on it. Press it and it downloads, then opens. 500 MB always stay free: when there is less, the games that came from Google Drive and were not played for the longest time leave the Portal again. Pinned games and games you copied yourself stay, and so do all saves.
 
-**Your own covers.** Put pictures in a folder `art` beside the others, named like the games (`art/gba/Name of the game.png`), or right beside a game. Each is fetched when its game first comes on the screen and kept on the Portal. A game without one gets its cover from the free collection.
+**Your own covers.** Put pictures in a folder `art` beside the others, named like the games (`art/gba/Name of the game.png`), or right beside a game. Each is fetched when its game comes on the screen. A game without one gets its cover from the free collection. Only the covers of the games on your home screen, and the ones you chose on the Portal, stay there; the others go again after three days, or sooner when room is short.
 
 **Saves, both ways.** A link cannot write, so this needs a small script in your own Google account: [docs/drive-saves.gs](docs/drive-saves.gs) says how. Saves go up after you play and come down when they are newer there. What gives way is kept: in your Google Drive's bin, or on the Portal.
 

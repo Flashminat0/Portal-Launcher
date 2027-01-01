@@ -14,10 +14,12 @@ import java.util.concurrent.*;
 import java.util.regex.*;
 
 /** The pictures of the games: the one chosen here, else the player's own in Google Drive, else the box from libretro's free collection, else
- *  the name on the console's colour. One is fetched when its game first comes on the screen, and kept; only the name listed there goes online. */
+ *  the name on the console's colour. One is fetched when its game comes on the screen. Those of the home screen's games stay, and the ones chosen
+ *  here; the others are only passing through: three days unseen, more than 20 MB of them, or little room on the Portal, and they go again. */
 final class Covers {
   private static final String FROM = "https://thumbnails.libretro.com/";
-  private static final int TILE = 256, BIG = 720;
+  private static final int TILE = 256, BIG = 640;
+  private static final long MOST = 20_000_000L; // for the covers that are only passing through
   private static final long DAY = 24 * 3600_000L;
   private final Context c;
   private final Runnable ready; // on the main thread, when a picture has come
@@ -64,11 +66,12 @@ final class Covers {
     return null;
   }
 
-  private File file(Games.Game g) { return new File(dir, UUID.nameUUIDFromBytes(g.key().getBytes(StandardCharsets.UTF_8)) + ".jpg"); }
+  private static String name(String key) { return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8)) + ".jpg"; }
+  private File file(Games.Game g) { return new File(dir, name(g.key())); }
 
   private void read(Games.Game g) {
     Bitmap b = file(g).exists() ? BitmapFactory.decodeFile(file(g).getPath()) : null;
-    if (b != null) show(g, b);
+    if (b != null) { file(g).setLastModified(System.currentTimeMillis()); show(g, b); } // seen today
     String id = own.apply(g), from = kept.getString("from " + g.key(), null);
     if (id == null || CHOSEN.equals(from) || b != null && id.equals(from)) { if (b == null) look(g); return; }
     drive.execute(() -> {
@@ -120,6 +123,26 @@ final class Covers {
   }
   /** Looks again, now that there may be a network. */
   void again() { asked.clear(); }
+  private volatile Set<String> stay = new HashSet<>(); // the files of the games on the home screen
+  /** Which games keep their covers; the others' go when their time has come. */
+  void tidy(List<Games.Game> home) {
+    Set<String> s = new HashSet<>();
+    for (Games.Game g : home) s.add(file(g).getName());
+    stay = s;
+    disk.execute(() -> drop(System.currentTimeMillis() - 3 * DAY, MOST));
+  }
+  /** The Portal is short of room: everything that can come again goes. Not on the main thread. */
+  void lighten() { drop(Long.MAX_VALUE, 0); }
+  private synchronized void drop(long since, long most) {
+    Set<String> chosen = new HashSet<>();
+    for (Map.Entry<String, ?> e : kept.getAll().entrySet()) if (CHOSEN.equals(e.getValue()) && e.getKey().startsWith("from ")) chosen.add(name(e.getKey().substring(5)));
+    File[] in = dir.listFiles((d, n) -> n.endsWith(".jpg"));
+    if (in == null) return;
+    List<Cloud.Old> l = new ArrayList<>();
+    for (File f : in) if (!stay.contains(f.getName()) && !chosen.contains(f.getName())) l.add(new Cloud.Old(f.getName(), f.length(), f.lastModified()));
+    for (Cloud.Old o : Cloud.stale(l, since, most)) new File(dir, o.path).delete();
+  }
+
   /** The pictures in Google Drive are others now: each is looked at once more when it is next on the screen. */
   void anew() { asked.clear(); tiles.evictAll(); bigKey = null; ready.run(); }
 
@@ -164,7 +187,7 @@ final class Covers {
     v.drawColor(0xFF1C1F2A); // a cover with see-through corners
     v.drawBitmap(b, null, new Rect(0, 0, s.getWidth(), s.getHeight()), new Paint(Paint.FILTER_BITMAP_FLAG));
     ByteArrayOutputStream o = new ByteArrayOutputStream();
-    s.compress(Bitmap.CompressFormat.JPEG, 90, o);
+    s.compress(Bitmap.CompressFormat.JPEG, 85, o);
     write(file(g), o.toByteArray());
   }
 

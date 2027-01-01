@@ -275,6 +275,7 @@ public class Home extends Activity {
         if (!allowed) games.add(asking());
         free = room;
         sort();
+        tidy();
         drive.look();
         arrived();
       });
@@ -285,6 +286,7 @@ public class Home extends Activity {
   private final Drive.Told fromDrive = new Drive.Told() {
     @Override public void listed() { findGames(); }
     @Override public void pictured() { covers.anew(); }
+    @Override public void tight() { covers.lighten(); }
     @Override public void moved() { shelf.setKeepScreenOn(drive.busy()); shelf.invalidate(); } // asleep, the Wi-Fi would go too
     @Override public void came(String key) { came = key; moved(); findGames(); }
     @Override public void failed(Games.Game g, String why) { moved(); shelf.notice(g.title, why, Shelf.NOTE_GAME); }
@@ -295,6 +297,13 @@ public class Home extends Activity {
       trouble = failed;
     }
   };
+  /** What is only kept to be at hand goes in time: the covers of games that are not on the home screen. */
+  private void tidy() {
+    List<Games.Game> home = new ArrayList<>();
+    int n = 0;
+    for (App a : apps) if (a.game != null && (a.pin != Long.MAX_VALUE || a.used > 0 && n++ < MOST)) home.add(a.game); // in the home screen's order
+    covers.tidy(home);
+  }
   private String trouble;
   private final Runnable keepSaves = () -> { if (online()) drive.saves(); };
   /** A game has come in: it opens if the player is still waiting at it. */

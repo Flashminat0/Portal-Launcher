@@ -13,8 +13,8 @@ import java.util.concurrent.*;
 final class Drive {
   static final long SPARE = 500_000_000L; // always left free
   static final int NO = 0, WAITS = 1, COMES = 2;
-  /** What the home screen hears, on the main thread. */
-  interface Told { void listed(); void moved(); void came(String key); void failed(Games.Game g, String why); void cleared(String title); void saved(int down, String failed); void pictured(); }
+  /** What the home screen hears, on the main thread; only tight, when room is short, at once and where it happens. */
+  interface Told { void listed(); void moved(); void came(String key); void failed(Games.Game g, String why); void cleared(String title); void saved(int down, String failed); void pictured(); void tight(); }
   private static final class Row { final String path, id; final long size; Row(String path, String id, long size) { this.path = path; this.id = id; this.size = size; } }
 
   private final Told told;
@@ -225,6 +225,8 @@ final class Drive {
 
   /** Makes room for so many bytes: first what broken downloads left, then games. Nothing goes that is not still in the folder, was pinned, or was played last. */
   private void room(long need, Games.Game forThis, File part) throws NoRoom {
+    if (free() >= need + SPARE) return;
+    told.tight();
     if (free() >= need + SPARE) return;
     for (Games.Sys s : Games.ALL) for (String d : s.dirs) {
       File[] left = new File(Games.root(), d).listFiles((in, n) -> n.startsWith(".") && n.endsWith(".part"));
