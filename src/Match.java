@@ -55,6 +55,22 @@ final class Match {
     }
     return found;
   }
+  static boolean picture(String file) { return file.toLowerCase(Locale.ROOT).matches(".*\\.(png|jpe?g|webp)"); }
+  /** The player's own picture for a game: the one named as its file, else the one that fits best. Pictures go by console/name, or a star for the console when it is for any. */
+  static String own(String console, String file, Collection<String> pictures) {
+    String name = file.replaceFirst("\\.[^.]+$", "");
+    List<String> mine = new ArrayList<>(), any = new ArrayList<>();
+    for (String p : pictures) if (p.startsWith(console + "/")) mine.add(p); else if (p.startsWith("*/")) any.add(p);
+    for (List<String> l : Arrays.asList(mine, any)) for (String p : l) if (p.substring(p.indexOf('/') + 1).replaceFirst("\\.[^.]+$", "").equalsIgnoreCase(name)) return p;
+    for (List<String> l : Arrays.asList(mine, any)) {
+      Map<String, String> by = new LinkedHashMap<>();
+      for (String p : l) by.put(p.substring(p.indexOf('/') + 1), p);
+      String best = best(file, by.keySet());
+      if (best != null) return by.get(best);
+    }
+    return null;
+  }
+
   private static boolean shares(String cover, List<String> words) {
     boolean any = false;
     for (String w : words) if (w.length() > 2) { any = true; if (cover.contains(w)) return true; }

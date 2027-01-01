@@ -83,6 +83,17 @@ final class Cloud {
     try { return whole(c); } finally { c.disconnect(); }
   }
 
+  /** A small file, whole. */
+  static byte[] small(String id, int most) throws IOException {
+    HttpURLConnection c = file(id, "bytes=0-");
+    try (InputStream in = c.getInputStream()) {
+      ByteArrayOutputStream o = new ByteArrayOutputStream();
+      byte[] b = new byte[16384]; int n;
+      while ((n = in.read(b)) > 0) { o.write(b, 0, n); if (o.size() > most) throw new IOException("too big"); }
+      return o.toByteArray();
+    } finally { c.disconnect(); }
+  }
+
   /** Told how far a download is; false stops it. */
   interface Watch { boolean go(long got); }
   /** Brings a file in, going on where an earlier try ended. True when it is all there, false when it was stopped. */

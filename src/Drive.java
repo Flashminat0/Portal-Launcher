@@ -14,24 +14,25 @@ final class Drive {
   static final long SPARE = 500_000_000L; // always left free
   static final int NO = 0, WAITS = 1, COMES = 2;
   /** What the home screen hears, on the main thread. */
-  interface Told { void listed(); void moved(); void came(String key); void failed(Games.Game g, String why); void cleared(String title); void saved(int down, String failed); }
+  interface Told { void listed(); void moved(); void came(String key); void failed(Games.Game g, String why); void cleared(String title); void saved(int down, String failed); void pictured(); }
   private static final class Row { final String path, id; final long size; Row(String path, String id, long size) { this.path = path; this.id = id; this.size = size; } }
 
   private final Told told;
-  private final File list;
+  private final File list, pictures;
   private final File away; // saves that gave way to newer ones
   private final SharedPreferences kept, brought, used, pins, synced; // the folder; what came from it and when; the home screen's own two; the saves as both sides last had them
   private final Handler ui = new Handler(Looper.getMainLooper());
   private final ExecutorService look = Executors.newSingleThreadExecutor(), net = Executors.newSingleThreadExecutor();
   private final Set<String> waiting = Collections.synchronizedSet(new LinkedHashSet<>()), stopped = Collections.synchronizedSet(new HashSet<>());
   private volatile List<Row> rows;
+  private volatile Map<String, String> art; // the player's own pictures: console/name, or */name, to where it is
   private volatile String folder, now;
   private volatile boolean looking;
   private volatile long looked, got, all;
 
   Drive(Context c, Told told) {
     this.told = told;
-    list = new File(c.getFilesDir(), "drive.tsv");
+    list = new File(c.getFilesDir(), "drive.tsv"); pictures = new File(c.getFilesDir(), "drive-art.tsv");
     kept = c.getSharedPreferences("drive", 0); brought = c.getSharedPreferences("brought", 0);
     used = c.getSharedPreferences("used", 0); pins = c.getSharedPreferences("pins", 0); synced = c.getSharedPreferences("saves", 0);
     away = new File(c.getFilesDir(), "saves");
@@ -88,11 +89,22 @@ final class Drive {
     catch (IOException | RuntimeException e) { /* none yet */ }
     return rows = l;
   }
+  private Map<String, String> art() {
+    Map<String, String> m = art;
+    if (m != null) return m;
+    m = new TreeMap<>();
+    try { for (String s : new String(Files.readAllBytes(pictures.toPath()), StandardCharsets.UTF_8).split("\n")) { String[] p = s.split("\t"); if (p.length == 2) m.put(p[0], p[1]); } }
+    catch (IOException | RuntimeException e) { /* none yet */ }
+    return art = m;
+  }
+  /** Where the player's own picture of a game is in the folder, or null. Not on the main thread. */
+  String picture(Games.Game g) { Map<String, String> m = art(); String p = m.isEmpty() ? null : Match.own(g.sys.id, g.file.getName(), m.keySet()); return p == null ? null : m.get(p); }
+
   /** The games on the Portal and those in the folder as one list. Not on the main thread. */
   List<Games.Game> merge(List<Games.Game> here) {
     folder = link();
     if (folder == null) return here;
-    if (!folder.equals(kept.getString("folder", null))) { list.delete(); rows = new ArrayList<>(); looked = 0; kept.edit().putString("folder", folder).apply(); }
+    if (!folder.equals(kept.getString("folder", null))) { list.delete(); pictures.delete(); rows = new ArrayList<>(); art = new TreeMap<>(); looked = 0; kept.edit().putString("folder", folder).apply(); }
     Map<String, Games.Game> by = new HashMap<>();
     for (Games.Game g : here) by.put(g.path, g);
     List<Games.Game> out = new ArrayList<>(here);
@@ -111,23 +123,41 @@ final class Drive {
     looking = true; looked = t;
     look.execute(() -> {
       try {
-        List<Row> l = listing(folder);
+        Map<String, String> seen = new TreeMap<>();
+        List<Row> l = listing(folder, seen);
         StringBuilder b = new StringBuilder(), old = new StringBuilder();
         for (Row r : l) b.append(r.path).append('\t').append(r.id).append('\t').append(r.size).append('\n');
         for (Row r : rows()) old.append(r.path).append('\t').append(r.id).append('\t').append(r.size).append('\n');
-        if (!b.toString().contentEquals(old)) { Files.write(list.toPath(), b.toString().getBytes(StandardCharsets.UTF_8)); rows = l; ui.post(told::listed); }
+        boolean news = !b.toString().contentEquals(old);
+        if (news) { Files.write(list.toPath(), b.toString().getBytes(StandardCharsets.UTF_8)); rows = l; }
+        if (!seen.equals(art())) {
+          StringBuilder a = new StringBuilder();
+          for (Map.Entry<String, String> e : seen.entrySet()) a.append(e.getKey()).append('\t').append(e.getValue()).append('\n');
+          Files.write(pictures.toPath(), a.toString().getBytes(StandardCharsets.UTF_8)); art = seen;
+          ui.post(told::pictured);
+        }
+        if (news) ui.post(told::listed);
       } catch (IOException | RuntimeException e) { android.util.Log.i("Drive", "list: " + e); } // the last list stays
       finally { looking = false; }
     });
   }
-  private List<Row> listing(String id) throws IOException {
+  private static final Set<String> ART = new HashSet<>(Arrays.asList("art", "covers", "cover", "boxart", "images", "pictures"));
+  private static Games.Sys sys(String folder) { for (Games.Sys s : Games.ALL) for (String d : s.dirs) if (d.equalsIgnoreCase(folder.trim())) return s; return null; }
+  private static void pictures(String id, String console, int deep, Map<String, String> out) throws IOException {
+    for (Cloud.Item i : Cloud.list(id)) {
+      if (i.folder) { Games.Sys s = sys(i.name); if (deep < 2) pictures(i.id, s != null ? s.id : console, deep + 1, out); }
+      else if (Match.picture(i.name) && i.name.indexOf('\t') < 0) out.put(console + "/" + i.name.replace('\n', ' '), i.id);
+    }
+  }
+  private List<Row> listing(String id, Map<String, String> seen) throws IOException {
     List<Cloud.Item> top = Cloud.list(id);
     if (top.isEmpty()) throw new IOException("nothing to see: is it shared with anyone with the link?");
     Map<String, Long> sizes = new ConcurrentHashMap<>();
     for (Row r : rows()) if (r.size > 0) sizes.put(r.id, r.size);
     List<Row> l = new ArrayList<>();
     Set<String> had = new HashSet<>();
-    for (Cloud.Item i : top) if (i.folder) for (Games.Sys s : Games.ALL) for (String d : s.dirs) if (d.equalsIgnoreCase(i.name.trim())) walk(i.id, d, s, 0, l, had);
+    for (Cloud.Item i : top) if (i.folder) for (Games.Sys s : Games.ALL) for (String d : s.dirs) if (d.equalsIgnoreCase(i.name.trim())) walk(i.id, d, s, 0, l, had, seen);
+    for (Cloud.Item i : top) if (i.folder && ART.contains(i.name.trim().toLowerCase(Locale.ROOT))) pictures(i.id, "*", 0, seen);
     ExecutorService four = Executors.newFixedThreadPool(4);
     for (Row r : l) if (!sizes.containsKey(r.id)) four.execute(() -> { try { sizes.put(r.id, Cloud.size(r.id)); } catch (IOException e) { /* asked again when it is played */ } });
     four.shutdown();
@@ -136,11 +166,12 @@ final class Drive {
     for (Row r : l) out.add(new Row(r.path, r.id, sizes.getOrDefault(r.id, 0L)));
     return out;
   }
-  private static void walk(String id, String path, Games.Sys s, int deep, List<Row> out, Set<String> had) throws IOException {
+  private static void walk(String id, String path, Games.Sys s, int deep, List<Row> out, Set<String> had, Map<String, String> seen) throws IOException {
     for (Cloud.Item i : Cloud.list(id)) {
       String n = Cloud.safe(i.name);
       if (n == null) continue;
-      if (i.folder) { if (deep < 2) walk(i.id, path + "/" + n, s, deep + 1, out, had); }
+      if (i.folder) { if (deep < 2) walk(i.id, path + "/" + n, s, deep + 1, out, had, seen); }
+      else if (Match.picture(n)) seen.put(s.id + "/" + n, i.id); // beside its game
       else if (s.takes(n) && had.add(path + "/" + n)) out.add(new Row(path + "/" + n, i.id, 0));
     }
   }

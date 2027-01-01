@@ -80,8 +80,8 @@ public class Home extends Activity {
     feel = new Feel(this);
     quick = new Quick(this, feel);
     walls = new Walls(this);
-    covers = new Covers(this, () -> shelf.pictures());
     drive = new Drive(this, fromDrive);
+    covers = new Covers(this, drive::picture, () -> shelf.pictures());
     shelf = new Shelf(this);
     setContentView(shelf);
     getWindow().setBackgroundDrawable(null); // the shelf covers it all
@@ -284,6 +284,7 @@ public class Home extends Activity {
   private String wanted, came; // the game to open as soon as it is here; the one that just came
   private final Drive.Told fromDrive = new Drive.Told() {
     @Override public void listed() { findGames(); }
+    @Override public void pictured() { covers.anew(); }
     @Override public void moved() { shelf.setKeepScreenOn(drive.busy()); shelf.invalidate(); } // asleep, the Wi-Fi would go too
     @Override public void came(String key) { came = key; moved(); findGames(); }
     @Override public void failed(Games.Game g, String why) { moved(); shelf.notice(g.title, why, Shelf.NOTE_GAME); }

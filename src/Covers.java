@@ -13,8 +13,8 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.regex.*;
 
-/** The pictures of the games: the player's own, else the box from libretro's free collection, else the name on the console's colour.
- *  A cover is looked for once and kept; only the game's name as listed there goes online. */
+/** The pictures of the games: the one chosen here, else the player's own in Google Drive, else the box from libretro's free collection, else
+ *  the name on the console's colour. One is fetched when its game first comes on the screen, and kept; only the name listed there goes online. */
 final class Covers {
   private static final String FROM = "https://thumbnails.libretro.com/";
   private static final int TILE = 256, BIG = 720;
@@ -24,14 +24,15 @@ final class Covers {
   private final File dir;
   private final SharedPreferences kept; // games without a cover, with the day it was looked for, and the colours
   private final Handler ui = new Handler(Looper.getMainLooper());
-  private final ExecutorService disk = Executors.newSingleThreadExecutor(), net = Executors.newSingleThreadExecutor();
+  private final ExecutorService disk = Executors.newSingleThreadExecutor(), net = Executors.newSingleThreadExecutor(), drive = Executors.newFixedThreadPool(4);
+  private final java.util.function.Function<Games.Game, String> own; // the player's picture in Google Drive
   private final Set<String> asked = new HashSet<>();
   private final LruCache<String, Bitmap> tiles = new LruCache<String, Bitmap>(48 << 10) { @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount() >> 10; } };
   private final LruCache<Integer, Bitmap> backs = new LruCache<>(6);
   private String bigKey; private Bitmap big;
 
-  Covers(Context c, Runnable ready) {
-    this.c = c; this.ready = ready;
+  Covers(Context c, java.util.function.Function<Games.Game, String> own, Runnable ready) {
+    this.c = c; this.own = own; this.ready = ready;
     dir = new File(c.getFilesDir(), "covers"); dir.mkdirs();
     kept = c.getSharedPreferences("covers", 0);
   }
@@ -57,7 +58,7 @@ final class Covers {
     if (g.key().equals(bigKey)) return big;
     bigKey = g.key(); big = null;
     disk.execute(() -> {
-      Bitmap b = BitmapFactory.decodeFile(file(g).getPath());
+      Bitmap b = file(g).exists() ? BitmapFactory.decodeFile(file(g).getPath()) : null;
       ui.post(() -> { if (b != null && g.key().equals(bigKey)) { big = b; ready.run(); } });
     });
     return null;
@@ -66,9 +67,28 @@ final class Covers {
   private File file(Games.Game g) { return new File(dir, UUID.nameUUIDFromBytes(g.key().getBytes(StandardCharsets.UTF_8)) + ".jpg"); }
 
   private void read(Games.Game g) {
-    Bitmap b = BitmapFactory.decodeFile(file(g).getPath());
-    if (b == null) { look(g); return; }
-    show(g, b);
+    Bitmap b = file(g).exists() ? BitmapFactory.decodeFile(file(g).getPath()) : null;
+    if (b != null) show(g, b);
+    String id = own.apply(g), from = kept.getString("from " + g.key(), null);
+    if (id == null || CHOSEN.equals(from) || b != null && id.equals(from)) { if (b == null) look(g); return; }
+    drive.execute(() -> {
+      try {
+        byte[] p = Cloud.small(id, 12 << 20);
+        Bitmap n = small(p);
+        if (n == null) throw new IOException("not a picture");
+        keep(g, n);
+        kept.edit().putString("from " + g.key(), id).apply();
+        show(g, n);
+      } catch (IOException | RuntimeException | OutOfMemoryError e) { android.util.Log.i("Covers", g.title + " in Drive: " + e); if (b == null) look(g); }
+    });
+  }
+  private static final String CHOSEN = "chosen";
+  /** A picture of any size, no larger than is needed. */
+  private static Bitmap small(byte[] p) {
+    BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
+    BitmapFactory.decodeByteArray(p, 0, p.length, o);
+    o.inJustDecodeBounds = false; o.inSampleSize = Math.max(1, Integer.highestOneBit(Math.max(1, Math.max(o.outWidth, o.outHeight) / BIG)));
+    return BitmapFactory.decodeByteArray(p, 0, p.length, o);
   }
   private void show(Games.Game g, Bitmap cover) {
     Bitmap t = square(cover);
@@ -100,6 +120,8 @@ final class Covers {
   }
   /** Looks again, now that there may be a network. */
   void again() { asked.clear(); }
+  /** The pictures in Google Drive are others now: each is looked at once more when it is next on the screen. */
+  void anew() { asked.clear(); tiles.evictAll(); bigKey = null; ready.run(); }
 
   private final Map<String, List<String>> lists = new HashMap<>(); // on the net thread only
   private List<String> list(String art) throws IOException {
@@ -154,6 +176,7 @@ final class Covers {
       if (k < 1) d.setTargetSize(Math.max(1, Math.round(info.getSize().getWidth() * k)), Math.max(1, Math.round(info.getSize().getHeight() * k)));
     });
     keep(g, b);
+    kept.edit().putString("from " + g.key(), CHOSEN).apply();
     show(g, b);
   }
 
