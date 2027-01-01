@@ -12,8 +12,9 @@ A light home screen for a PlayStation Portal that runs Android. It is made for t
 ## What it does
 
 - **One row of apps**, the last one opened comes first. Two tabs: Games and Media.
+- **Your games as tiles**, each with its cover. A press opens the game itself in RetroArch or PPSSPP. See [Games](#games).
 - **Pin** an app and it stays in front.
-- **Library** with every app. You choose which ones the home screen shows.
+- **Library** with a folder for each console and one for the apps. You choose which ones the home screen shows.
 - **Welcome screen** with the time and date when the Portal wakes on the home screen.
 - **Quick controls**: volume, brightness, Bluetooth, Wi-Fi, button sounds, controller rumble and light, keyboard, background, updates.
 - **Controller keyboard**: type in any app without touching the screen. Every key has its button, you can also point by tilting the Portal, and it comes in three sizes for typing by touch. English and Vietnamese (Telex), signs, accents and emoji.
@@ -23,7 +24,7 @@ A light home screen for a PlayStation Portal that runs Android. It is made for t
 - **Updates inside the app**: a red dot shows when a new version is out. Quick controls > Updates & about > Update. Nothing is downloaded before you press it, and Android asks before it installs.
 - **English and Vietnamese**, following the language of the device.
 
-It is about 130 KB, asks for no account, has no ads and collects nothing. It goes online only to ask GitHub for a newer version, once a day at most and only while the home screen is open. You can turn that off in **Updates & about**. What you type is never sent anywhere; the microphone key opens Google's own voice keyboard.
+It is about 130 KB, asks for no account, has no ads and collects nothing. It goes online only to ask GitHub for a newer version, once a day at most and only while the home screen is open, and to fetch the covers of your games. You can turn the first off in **Updates & about**; the second only happens once you let it see your games. What you type is never sent anywhere; the microphone key opens Google's own voice keyboard.
 
 ## Demo
 
@@ -79,6 +80,23 @@ To go back, choose the old home app in the same place, or uninstall Portal Launc
 
 To use the old one again, press Options on the keyboard and choose **Use another keyboard**.
 
+### Games
+
+1. Install [RetroArch](https://www.retroarch.com) for Game Boy, Game Boy Advance, DS and 3DS, and [PPSSPP](https://www.ppsspp.org) for PSP. In RetroArch, download the cores **Gambatte**, **mGBA**, **melonDS DS** and **Azahar**.
+2. Put your own games in these folders on the Portal:
+
+   | Folder | Files |
+   | :--- | :--- |
+   | `ROMs/gb`, `ROMs/gbc` | .gb .gbc .zip .7z |
+   | `ROMs/gba` | .gba .zip .7z |
+   | `ROMs/nds` | .nds .zip .7z |
+   | `ROMs/n3ds` | .3ds .cci .cxi .3dsx |
+   | `ROMs/psp` | .iso .cso .chd .pbp |
+
+3. On the home screen, press **Show my games** and allow access to files.
+
+Covers come from the free collection of [libretro](https://thumbnails.libretro.com) and are kept on the Portal. For a game without one, press Options and **Choose a picture**. Opening the game you played last goes on where it was, as long as RetroArch is still open.
+
 ### Optional
 
 - **Hide Android's three buttons under the keyboard:** they belong to the system. Choose gesture navigation in Android's settings and they are gone.
@@ -128,6 +146,7 @@ You need a JDK (11 or later), Android build-tools 36.0.0 and platform `android-3
 ```bash
 export ANDROID_HOME=/path/to/android-sdk JAVA_HOME=/path/to/jdk
 ./build.sh            # out/portal-home.apk
+APP_ID=my.own.name APP_NAME="My launcher" ./build.sh   # one that installs beside the original, with updates off
 ```
 
 ## Credits

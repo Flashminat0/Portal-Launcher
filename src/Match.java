@@ -36,6 +36,7 @@ final class Match {
     String joined = String.join("", mine), found = null;
     double top = 0;
     for (String c : covers) {
+      if (!shares(c.toLowerCase(Locale.ROOT), mine)) continue; // most of a long list, without taking it apart
       List<String> theirs = words(c);
       if (theirs.isEmpty()) continue;
       Set<String> other = new HashSet<>(theirs);
@@ -53,6 +54,11 @@ final class Match {
       if (like > top) { top = like; found = c; }
     }
     return found;
+  }
+  private static boolean shares(String cover, List<String> words) {
+    boolean any = false;
+    for (String w : words) if (w.length() > 2) { any = true; if (cover.contains(w)) return true; }
+    return !any;
   }
   private static Set<String> numbers(Set<String> words) {
     Set<String> n = new HashSet<>();

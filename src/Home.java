@@ -291,6 +291,8 @@ public class Home extends Activity {
   private boolean haveGames() { for (App a : games) if (a.game != null) return true; return false; }
 
   private void sort() {
+    boolean direct = haveGames(); // then what plays them has no need of a place of its own, unless the player gave it one
+    for (App a : installed) if (Games.player(a.cn.getPackageName()) && !places.contains(a.key)) a.place = direct ? HIDDEN : GAMES;
     apps.clear(); apps.addAll(games); apps.addAll(installed);
     for (App a : apps) { a.used = used.getLong(a.key, 0); a.pin = pins.getLong(a.key, Long.MAX_VALUE); }
     Collator byName = Collator.getInstance();
@@ -1144,7 +1146,9 @@ public class Home extends Activity {
         if (y > tall || y + GH < 170) continue;
         r.set(x, y, x + GS, y + GS); picture(c, face(a), 30);
         if (i == libSel) { r.set(x, y, x + GS, y + GS); ring(c, 30); }
-        short_(c, a.name, x + 2, y + GS + 42, 28, i == libSel ? 0xFFFFFFFF : 0xB3FFFFFF, GS - 34, Paint.Align.LEFT);
+        float room = a.game != null ? GS - 4 : a.inside != null ? GS - 46 : GS - 34; // a little smaller before it is cut
+        p.setTypeface(Typeface.DEFAULT); p.setTextSize(28);
+        short_(c, a.name, x + 2, y + GS + 42, Math.max(23, Math.min(28, 28 * room / p.measureText(a.name))), i == libSel ? 0xFFFFFFFF : 0xB3FFFFFF, room, Paint.Align.LEFT);
         if (a.inside != null) text(c, String.valueOf(a.inside.size()), x + GS - 4, y + GS + 42, 26, Typeface.DEFAULT, 0x99FFFFFF, Paint.Align.RIGHT);
         if (a.place != HIDDEN && a.game == null) { // a small house: on the home screen
           p.setColor(0xCCFFFFFF); float hx = x + GS - 14, hy = y + GS + 33;

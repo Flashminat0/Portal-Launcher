@@ -46,7 +46,7 @@ final class Games {
     if (in == null) return;
     for (File f : in) {
       String n = f.getName();
-      if (n.startsWith(".")) continue;
+      if (n.startsWith(".") || s.core == null && n.equals("PSP") && f.isDirectory()) continue; // PPSSPP's own folder, should it be kept here
       if (f.isDirectory()) { if (deep < 2) walk(f, path + "/" + n, s, art, deep + 1, out); }
       else if (s.takes(n) && f.length() > 0) out.add(new Game(s, path + "/" + n, f, n.toLowerCase(Locale.ROOT).endsWith(".gbc") ? "Nintendo - Game Boy Color" : art));
     }
