@@ -53,14 +53,25 @@ final class Covers {
     if (b != null) return b;
     if (asked.add(g.key())) disk.execute(() -> read(g));
     b = tiles.get("name " + g.key());
-    if (b == null) tiles.put("name " + g.key(), b = named(g.title, g.sys.name, g.sys.color));
+    if (b == null) tiles.put("name " + g.key(), b = file(g).exists() ? plain(g.sys.color) : named(g.title, g.sys.name, g.sys.color)); // the name only where there may be no cover
     return b;
   }
+  /** What stood in a cover's place, while it is still coming into view; else null. */
+  Bitmap before(Games.Game g) {
+    Long t = came.get(g.key());
+    if (t == null) return null;
+    if (SystemClock.uptimeMillis() - t > 400) { came.remove(g.key()); return null; }
+    return tiles.get("name " + g.key());
+  }
+  /** Milliseconds since a cover came. */
+  float age(Games.Game g) { Long t = came.get(g.key()); return t == null ? 1e6f : SystemClock.uptimeMillis() - t; }
+  private final Map<String, Long> came = new HashMap<>();
+  private static Bitmap plain(int color) { Bitmap b = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888); b.eraseColor(Color.rgb(Color.red(color) * 2 / 5, Color.green(color) * 2 / 5, Color.blue(color) * 2 / 5)); return b; }
   /** What lies behind the home screen for a game, in its cover's colour. */
   Bitmap back(Games.Game g) {
     int color = g.tint != 0 ? g.tint : g.sys.color, other = g.tint != 0 ? g.other : 0, k = color * 31 + other;
     Bitmap b = backs.get(k);
-    if (b == null) backs.put(k, b = other == 0 ? Home.backdrop(color) : Home.backdrop(color, other));
+    if (b == null) backs.put(k, b = other == 0 ? Tiles.backdrop(color) : Tiles.backdrop(color, other));
     return b;
   }
   /** The whole cover, kept for one game only; null until it is read or when there is none. */
@@ -127,9 +138,9 @@ final class Covers {
   }
   private void show(Games.Game g, Bitmap cover) {
     Bitmap t = square(cover);
-    int[] two = Home.tints(t);
+    int[] two = Tiles.tints(t);
     ui.post(() -> {
-      g.tint = two[0]; g.other = two[1]; tiles.put(g.key(), t); tiles.remove("name " + g.key()); asked.remove(g.key()); // read again should memory let go of it
+      g.tint = two[0]; g.other = two[1]; if (tiles.get(g.key()) == null) came.put(g.key(), SystemClock.uptimeMillis()); tiles.put(g.key(), t); asked.remove(g.key()); // read again should memory let go of it
       if (g.key().equals(bigKey)) bigKey = null; // read again
       ready.run();
     });

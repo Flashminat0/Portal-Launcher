@@ -13,7 +13,8 @@ final class Signs {
         for (int i = 0; i < 8; i++) { float a = (float) Math.cos(Math.PI * i / 4), b = (float) Math.sin(Math.PI * i / 4); c.drawLine(12 + a * 7.2f, 12 + b * 7.2f, 12 + a * 9.2f, 12 + b * 9.2f, p); } break;
       case Quick.BLUETOOTH: line(c, p, 7, 7, 17, 17, 12, 21, 12, 3, 17, 7, 7, 17); break;
       case Quick.WIFI: for (float r = 4.5f; r < 15; r += 4.6f) c.drawArc(12 - r, 19 - r, 12 + r, 19 + r, 225, 90, false, p); c.drawCircle(12, 19, .7f, p); break;
-      case Quick.SOUND: line(c, p, 9, 18, 9, 6, 19, 4, 19, 16); c.drawCircle(6.5f, 18, 2.5f, p); c.drawCircle(16.5f, 16, 2.5f, p); break;
+      case Quick.SOUND: c.drawCircle(8.5f, 12, 5, p); c.drawCircle(8.5f, 12, 1.2f, p); c.drawArc(6, 5.5f, 19, 18.5f, -42, 84, false, p); c.drawArc(4, 2, 22.5f, 22, -42, 84, false, p); break; // a button that is heard
+      case Quick.MUSIC: line(c, p, 9, 18, 9, 6, 19, 4, 19, 16); c.drawCircle(6.5f, 18, 2.5f, p); c.drawCircle(16.5f, 16, 2.5f, p); break;
       case Quick.TOUCH: c.drawRoundRect(8, 4, 16, 20, 2, 2, p); line(c, p, 4.5f, 8, 4.5f, 16); line(c, p, 19.5f, 8, 19.5f, 16); line(c, p, 1.8f, 10, 1.8f, 14); line(c, p, 22.2f, 10, 22.2f, 14); break;
       case Quick.LAMP: c.drawArc(6, 3, 18, 15, 130, 280, false, p); line(c, p, 8.2f, 13.7f, 9, 16, 15, 16, 15.8f, 13.7f); line(c, p, 9.5f, 19, 14.5f, 19); line(c, p, 10.5f, 21.5f, 13.5f, 21.5f); break;
       case Quick.KEYS: c.drawRoundRect(2.5f, 6, 21.5f, 18, 2, 2, p); for (int x = 6; x < 19; x += 3) c.drawPoint(x, 10, p); line(c, p, 8, 14, 16, 14); break;

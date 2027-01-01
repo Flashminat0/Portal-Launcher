@@ -91,6 +91,8 @@ final class Film implements TextureView.SurfaceTextureListener {
 
   /** 0 before it is there, 1 when it is all there; the cover makes way by as much. */
   float shown() { return since == 0 ? 0 : Math.min(1, (SystemClock.uptimeMillis() - since) / 900f); }
+  /** Whether a clip with its own sound is on. */
+  boolean loud() { return player != null && feel.sound; }
   /** Whether the next picture is wanted soon. */
   boolean moving() { return since != 0 && (stills != null || shown() < 1); }
   /** Lays it behind the home screen, against the right edge and as tall as that is. u is the screen's scale. Under what ground() draws. */

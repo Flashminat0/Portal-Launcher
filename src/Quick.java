@@ -8,12 +8,13 @@ import android.provider.Settings;
 
 /** What the quick panel reads and changes. Nothing is changed unless its row is moved or pressed. */
 final class Quick {
-  static final int VOLUME = 0, LIGHT = 1, BLUETOOTH = 2, WIFI = 3, SOUND = 4, TOUCH = 5, LAMP = 6, KEYS = 7, HOLD = 8, WALL = 9, SYNC = 10, SETTINGS = 11, SLEEP = 12, ABOUT = 13, ROWS = 14;
+  static final int VOLUME = 0, LIGHT = 1, BLUETOOTH = 2, WIFI = 3, MUSIC = 4, SOUND = 5, TOUCH = 6, LAMP = 7, KEYS = 8, HOLD = 9, WALL = 10, SYNC = 11, SETTINGS = 12, SLEEP = 13, ABOUT = 14, ROWS = 15;
   private final Activity a;
   private final AudioManager audio;
   private final Feel feel;
+  private final Tune tune;
 
-  Quick(Activity a, Feel feel) { this.a = a; this.feel = feel; audio = a.getSystemService(AudioManager.class); }
+  Quick(Activity a, Feel feel, Tune tune) { this.a = a; this.feel = feel; this.tune = tune; audio = a.getSystemService(AudioManager.class); }
 
   String name(int row) {
     switch (row) {
@@ -21,6 +22,7 @@ final class Quick {
       case LIGHT: return Home.say("Độ sáng", "Brightness");
       case BLUETOOTH: return Home.say("Bluetooth", "Bluetooth");
       case WIFI: return "Wi-Fi";
+      case MUSIC: return Home.say("Nhạc nền", "Background music");
       case SOUND: return Home.say("Tiếng khi bấm", "Button sounds");
       case WALL: return Home.say("Ảnh nền", "Background");
       case SYNC: return Home.say("Đồng bộ Google Drive", "Sync Google Drive");
@@ -33,24 +35,38 @@ final class Quick {
       default: return Home.say("Rung tay cầm", "Controller rumble");
     }
   }
+  /** The same, short enough for a tile. */
+  String brief(int row) {
+    switch (row) {
+      case MUSIC: return Home.say("Nhạc nền", "Music");
+      case SOUND: return Home.say("Tiếng bấm", "Sounds");
+      case TOUCH: return Home.say("Rung", "Rumble");
+      case KEYS: return Home.say("Bàn phím", "Keyboard");
+      default: return name(row);
+    }
+  }
+  /** Whether a tile shines: what it stands for is on. */
+  boolean lit(int row, boolean online) { return toggle(row) ? on(row) : row == WIFI ? online : row == BLUETOOTH ? speaker() != null : row == KEYS && keysChosen(); }
+  private String speaker() {
+    for (AudioDeviceInfo d : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))
+      if (d.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || d.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET) return d.getProductName().toString();
+    return null;
+  }
   boolean slider(int row) { return row == VOLUME || row == LIGHT && light(); }
-  boolean toggle(int row) { return row == SOUND || row == TOUCH; }
-  boolean on(int row) { return row == SOUND ? feel.sound : feel.touch; }
+  private boolean toggle(int row) { return row == SOUND || row == TOUCH || row == MUSIC; }
+  private boolean on(int row) { return row == SOUND ? feel.sound : row == MUSIC ? tune.on : feel.touch; }
 
   /** Words at the right of a row. */
   String value(int row, boolean online) {
     if (slider(row)) return Math.round(level(row) * 100) + "%";
     if (row == LIGHT) return Home.say("Bấm để cấp quyền", "Press to allow");
     if (row == WIFI) return online ? Home.say("Đã nối", "Connected") : Home.say("Chưa nối", "Not connected");
-    if (row == LAMP) return "›";
-    if (row == KEYS) return keysChosen() ? Home.say("Đang dùng", "In use") : keysOn() ? Home.say("Bấm để chọn", "Press to choose") : Home.say("Bấm để bật", "Press to turn on");
+    if (row == KEYS) return keysChosen() ? Home.say("Đang dùng", "In use") : keysOn() ? Home.say("Bấm để chọn", "Press to choose") : Home.say("Tắt", "Off");
     if (row == HOLD) return Home.say("Bấm để bật", "Press to turn on");
-    if (row == WALL || row == SETTINGS) return "›";
     if (toggle(row)) return on(row) ? Home.say("Bật", "On") : Home.say("Tắt", "Off");
     if (row != BLUETOOTH) return "";
-    for (AudioDeviceInfo d : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))
-      if (d.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || d.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET) return d.getProductName().toString();
-    return Home.say("Chưa nối", "Not connected");
+    String s = speaker();
+    return s != null ? s : Home.say("Chưa nối", "Not connected");
   }
 
   private final boolean[] has = new boolean[ROWS];
@@ -69,7 +85,6 @@ final class Quick {
     if (turning && keysOn()) { turning = false; if (!keysChosen()) a.getWindow().getDecorView().postDelayed(this::pick, 700); } // back from turning it on: the choice is all that is left
   }
   boolean has(int row) { return has[row]; }
-  int hidden(int before) { int n = 0; for (int i = 0; i < before; i++) if (!has[i]) n++; return n; }
   /** The same question startActivity asks, so nothing that would open is left out. */
   static boolean opens(Context c, Intent i) { return c.getPackageManager().resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY) != null; }
   // Android lets only the player turn a keyboard on and choose it, in its own two screens.
@@ -102,7 +117,8 @@ final class Quick {
   }
 
   void press(int row) {
-    if (row == SOUND) feel.set(!feel.sound, feel.touch);
+    if (row == MUSIC) tune.set(!tune.on);
+    else if (row == SOUND) feel.set(!feel.sound, feel.touch);
     else if (row == TOUCH) feel.set(feel.sound, !feel.touch);
     else if (row == LAMP && !Lamp.openTiles(a))
       android.widget.Toast.makeText(a, Home.say("Vuốt từ mép trên xuống để thấy nút đèn", "Swipe down from the top for the light tile"), android.widget.Toast.LENGTH_LONG).show();
