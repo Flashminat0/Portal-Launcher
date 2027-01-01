@@ -17,6 +17,7 @@ final class Signs {
       case Quick.TOUCH: c.drawRoundRect(8, 4, 16, 20, 2, 2, p); line(c, p, 4.5f, 8, 4.5f, 16); line(c, p, 19.5f, 8, 19.5f, 16); line(c, p, 1.8f, 10, 1.8f, 14); line(c, p, 22.2f, 10, 22.2f, 14); break;
       case Quick.LAMP: c.drawArc(6, 3, 18, 15, 130, 280, false, p); line(c, p, 8.2f, 13.7f, 9, 16, 15, 16, 15.8f, 13.7f); line(c, p, 9.5f, 19, 14.5f, 19); line(c, p, 10.5f, 21.5f, 13.5f, 21.5f); break;
       case Quick.KEYS: c.drawRoundRect(2.5f, 6, 21.5f, 18, 2, 2, p); for (int x = 6; x < 19; x += 3) c.drawPoint(x, 10, p); line(c, p, 8, 14, 16, 14); break;
+      case Quick.HOLD: line(c, p, 3.5f, 12, 12, 4, 20.5f, 12); line(c, p, 6, 10, 6, 20, 18, 20, 18, 10); break;
       case Quick.WALL: c.drawRoundRect(3, 5, 21, 19, 2, 2, p); c.drawCircle(8.5f, 10, 1.5f, p); line(c, p, 4, 18, 10, 13, 14, 16, 17, 14, 21, 17); break;
       case Quick.SETTINGS: c.drawCircle(12, 12, 3.4f, p); for (int i = 0; i < 8; i++) { float x = (float) Math.cos(Math.PI * i / 4), y = (float) Math.sin(Math.PI * i / 4); c.drawLine(12 + x * 6.4f, 12 + y * 6.4f, 12 + x * 9, 12 + y * 9, p); } c.drawCircle(12, 12, 6.4f, p); break;
       case Quick.SLEEP: c.drawArc(4.5f, 5, 19.5f, 20, -55, 290, false, p); line(c, p, 12, 3, 12, 11); break;

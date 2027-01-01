@@ -72,6 +72,23 @@ final class Match {
     return null;
   }
 
+  /** The start of what is told about a game: its first real sentences, in one line. */
+  static String brief(String told) {
+    StringBuilder b = new StringBuilder();
+    for (String l : told.replace("\r", "").split("\n")) {
+      l = l.trim();
+      if (l.startsWith("#") || l.length() < 30 && b.length() == 0) continue; // a heading
+      if (l.isEmpty()) { if (b.length() > 120) break; continue; }
+      if (l.matches("(?i)espa[nñ]ol.*")) break;
+      b.append(b.length() == 0 ? "" : " ").append(l);
+      if (b.length() > 320) break;
+    }
+    String s = b.toString().replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+    if (s.length() <= 320) return s;
+    int end = Math.max(s.lastIndexOf(". ", 320), Math.max(s.lastIndexOf("! ", 320), s.lastIndexOf("? ", 320)));
+    return end > 80 ? s.substring(0, end + 1) : s.substring(0, s.lastIndexOf(' ', 320)) + "…";
+  }
+
   /** Which of the rated games a file is, or -1. The same words, when somebody rated it; else the best known one that has all its words and
    *  few more, since two versions of a game often share an entry ("FireRed, LeafGreen"). weight: how many rated each. */
   static int rated(String file, List<String> names, List<Integer> weight) {

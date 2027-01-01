@@ -43,6 +43,7 @@ public class Home extends Activity {
   private Drive drive;
   private Film film;
   private Ratings ratings;
+  static Welcome welcome; // also what Wake shows, over a game
   private boolean front;
   private int battery = -1, loads;
   private boolean charging, opened;
@@ -90,6 +91,7 @@ public class Home extends Activity {
     walls = new Walls(this);
     drive = new Drive(this, fromDrive);
     covers = new Covers(this, drive::picture, () -> shelf.pictures());
+    welcome = new Welcome(this, covers, new Silk());
     shelf = new Shelf(this);
     ratings = new Ratings(this, () -> shelf.rated());
     TextureView clip = new TextureView(this);
@@ -107,10 +109,16 @@ public class Home extends Activity {
   }
 
   private final BroadcastReceiver asleep = new BroadcastReceiver() { // a game does not count while the Portal sleeps
-    @Override public void onReceive(Context c, Intent i) { if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) times.rest(); else times.wake(); }
+    @Override public void onReceive(Context c, Intent i) {
+      if (!Intent.ACTION_SCREEN_OFF.equals(i.getAction())) { times.wake(); return; }
+      boolean in = times.playing() && !front && (Hold.front == null || Games.player(Hold.front));
+      times.rest();
+      remember();
+      if (in && welcome.game() != null) Wake.over(Home.this); // the game is what the Portal wakes up to
+    }
   };
 
-  @Override protected void onDestroy() { getApplicationContext().unregisterReceiver(asleep); launcher.unregisterCallback(changes); feel.close(); super.onDestroy(); }
+  @Override protected void onDestroy() { getApplicationContext().unregisterReceiver(asleep); launcher.unregisterCallback(changes); feel.close(); welcome = null; super.onDestroy(); }
 
   @Override protected void onStart() {
     super.onStart();
@@ -144,16 +152,27 @@ public class Home extends Activity {
     k.edit().putBoolean("told", true).apply();
     if (!quick.keysOn()) shelf.notice(say("Gõ chữ bằng tay cầm", "Type with the controller"), say("Bấm △, chọn Bàn phím tay cầm", "Press △, then Controller keyboard"), Shelf.NOTE_KEYS);
   }
-  /** Asks Android to open its lock screen; one with a PIN asks for it first and the welcome screen stays until then. */
-  private void unlock() {
+  /** The game played last is what the welcome screen shows, as long as it is on the Portal. */
+  private void remember() {
+    App last = null;
+    for (App a : games) if (a.game != null && a.game.here && used.getLong(a.key, 0) > (last == null ? 0 : used.getLong(last.key, 0))) last = a;
+    if (last == null) { welcome.game(null, null, null); return; }
+    String day = android.text.format.DateUtils.getRelativeTimeSpanString(used.getLong(last.key, 0), System.currentTimeMillis(), android.text.format.DateUtils.DAY_IN_MILLIS).toString();
+    long t = times.of(last.key);
+    welcome.game(last.game, last.name, day.substring(0, 1).toUpperCase(Locale.getDefault()) + day.substring(1) + (t < 60_000 ? "" : say("  ·  đã chơi ", "  ·  ") + Times.words(t) + say("", " played")));
+  }
+  /** Asks Android to open its lock screen; one with a PIN asks for it first and the welcome screen stays until then. on: and on with the game. */
+  private void unlock(boolean on) {
     KeyguardManager k = getSystemService(KeyguardManager.class);
-    if (!k.isKeyguardLocked()) { unlocked(); return; }
+    if (!k.isKeyguardLocked()) { unlocked(on); return; }
     k.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
-      @Override public void onDismissSucceeded() { unlocked(); }
+      @Override public void onDismissSucceeded() { unlocked(on); }
     });
   }
-  private void unlocked() {
-    feel.play(Feel.PRESS); setShowWhenLocked(false); shelf.home(); checkBattery(); shelf.postDelayed(tell, 1500);
+  private void unlocked(boolean on) {
+    Games.Game g = welcome.game();
+    feel.play(Feel.PRESS); setShowWhenLocked(false); shelf.home(); welcome.done(); checkBattery(); shelf.postDelayed(tell, 1500);
+    if (on && g != null) for (App a : games) if (a.key.equals(g.key())) { play(a); return; }
   }
 
   @Override public void onWindowFocusChanged(boolean focus) {
@@ -165,7 +184,7 @@ public class Home extends Activity {
     c.hide(WindowInsets.Type.systemBars());
   }
 
-  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (!shelf.locked()) shelf.homeKey(front); else if (front) unlock(); }
+  @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (shelf.locked()) { if (front) unlock(false); } else if (Hold.held()) shelf.home(); else shelf.homeKey(front); }
   @Override protected void onResume() {
     super.onResume(); playAgain(); ui.postDelayed(shown, 400); shelf.look(); shelf.invalidate(); shelf.removeCallbacks(tell); shelf.postDelayed(tell, 1500);
     // The welcome screen stands in for a swipe lock, so Android's own goes at once: anything Android asks at a wake (which app takes the
@@ -535,9 +554,8 @@ public class Home extends Activity {
     private final RectF r = new RectF();
     static final int YOU = 0, PLAYED = 1, APPS = 2, PANEL = 3; // the bar: three tabs, and the sign of the quick controls
     private final RectF[] bar = {new RectF(), new RectF(), new RectF(), new RectF(1380, 24, 1456, 100)};
-    private final Typeface light = Typeface.create("sans-serif-light", Typeface.NORMAL), medium = Typeface.create("sans-serif-medium", Typeface.NORMAL), thin = Typeface.create("sans-serif-thin", Typeface.NORMAL);
-    private final Bitmap waves = waves(), dust = dust(), blue = backdrop(0xFF2A3FB0), gold = backdrop(0xFF4A3D3A);
-    private final Bitmap logo = BitmapFactory.decodeResource(getResources(), R.drawable.mark);
+    private final Typeface light = Typeface.create("sans-serif-light", Typeface.NORMAL), medium = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private final Bitmap blue = backdrop(0xFF2A3FB0), gold = backdrop(0xFF4A3D3A);
     private Bitmap avatar = avatar();
     private final List<App> all = new ArrayList<>();
     private final Map<Bitmap, BitmapShader> shaders = new HashMap<>(); // rounded pictures without a clip each
@@ -552,7 +570,6 @@ public class Home extends Activity {
     private String wanted = getSharedPreferences("library", 0).getString("tab", "all"), inTab = wanted;
     private int show = getSharedPreferences("library", 0).getInt("show", 0), order = getSharedPreferences("library", 0).getInt("order", 0); // all, here, in Google Drive; by name, last played, size
     private int libZone = GRID;
-    private static final float BEAT = 2.1f, LIVELY = 25 * BEAT; // seconds
     private long wokeAt;
     private Bitmap back = blue, before = blue;
     private boolean drag, panel;
@@ -582,7 +599,7 @@ public class Home extends Activity {
         }
         @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
           if (menu != null || panel || faces != null || about) return true;
-          if (screen == LOCK) unlock();
+          if (screen == LOCK) unlock(false);
           else if (screen == LIBRARY) libSel = clampLib(libSel + Math.round(-vy / u / 1500) * COLS);
           else if (Math.abs(vy) > Math.abs(vx)) { zone = ROW; youRow = (int) clamp(youRow - Math.signum(vy), lines.size()); changed(); }
           return true;
@@ -601,7 +618,7 @@ public class Home extends Activity {
 
     void woke() { touched = wokeAt = SystemClock.uptimeMillis(); invalidate(); }
     boolean locked() { return screen == LOCK; }
-    void lock() { menu = null; view = false; panel = false; faces = null; about = false; screen = LOCK; changed(); fade = 1; } // at once: the first picture after a wake
+    void lock() { menu = null; view = false; panel = false; faces = null; about = false; screen = LOCK; remember(); welcome.ready(this::invalidate); changed(); fade = 1; } // at once: the first picture after a wake
     void home() { menu = null; view = false; panel = false; faces = null; about = false; zone = ROW; youRow = 0; youCol = 0; if (tab != YOU) { tab = YOU; screen = HOME; refresh(); } screen = HOME; changed(); }
     void back() {
       if (faces != null) { feel.play(Feel.BACK); chooser(0); return; }
@@ -683,9 +700,9 @@ public class Home extends Activity {
 
     private void changed() {
       App a = menu != null ? menu : current();
-      Bitmap want = screen == LOCK ? gold : walls.now != null ? walls.now : a == null ? blue : behind(a);
+      Bitmap want = screen == LOCK ? welcome.game() != null ? covers.back(welcome.game()) : gold : walls.now != null ? walls.now : a == null ? blue : behind(a);
       if (want != back) { before = back; back = want; fade = 0; }
-      setContentDescription(about ? aboutText(aboutSel) : faces != null ? faceName(faceSel) : panel ? quick.name(panelSel) + " " + quick.value(panelSel, online()) : menu != null || view ? items()[menuSel] : screen == LOCK ? say("Nhấn nút bất kỳ để bắt đầu", "Press any button to start")
+      setContentDescription(about ? aboutText(aboutSel) : faces != null ? faceName(faceSel) : panel ? quick.name(panelSel) + " " + quick.value(panelSel, online()) : menu != null || view ? items()[menuSel] : screen == LOCK ? welcome.spoken()
           : zone == BAR ? new String[] {say("Cho bạn", "For you"), say("Trò chơi", "Games"), say("Ứng dụng", "Apps"), say("Điều khiển nhanh", "Quick controls")}[barSel] : a == null ? say("Thư viện", "Library") : a.name);
       invalidate();
     }
@@ -695,7 +712,10 @@ public class Home extends Activity {
     }
     private float clamp(float v, int n) { return Math.max(0, Math.min(n - 1, v)); }
     private int clampLib(int i) { return (int) clamp(i, Math.max(1, all.size())); }
-    private float end() { return Math.max(0, GY + (float) ((all.size() + COLS - 1) / COLS) * GH - tall + 40); }
+    /** The consoles' row is only over the games: elsewhere everything stands higher. */
+    private float up() { return screen == LIBRARY && tab == PLAYED && tabs.size() > 2 ? 0 : 96; }
+    private float gridUp() { return tab == APPS ? 212 : up(); }
+    private float end() { return Math.max(0, GY - gridUp() + (float) ((all.size() + COLS - 1) / COLS) * GH - tall + 40); }
     private void tab(int t) {
       feel.play(t == tab ? Feel.END : Feel.TAB);
       zone = ROW;
@@ -736,7 +756,7 @@ public class Home extends Activity {
     private void menuBox(int i) { float t = tall / 2 - items().length * 44 + 40 + i * 88; r.set(650, t, 1270, t + 80); }
 
     private void press() {
-      if (screen == LOCK) { unlock(); return; }
+      if (screen == LOCK) { unlock(false); return; }
       if (menu != null || view) { choose(menuSel); return; }
       if (about) { aboutPress(aboutSel); return; }
       if (faces != null) { feel.play(Feel.PRESS); face(faceSel); return; }
@@ -851,7 +871,7 @@ public class Home extends Activity {
     }
     // Low rows, each with its sign, in four groups with a thin line between.
     private static final float PANEL_L = 1304, PANEL_R = 1864, PANEL_T = 118, BAR_L = 1394, BAR_R = 1742;
-    private int group(int i) { return i <= Quick.LIGHT ? 0 : i <= Quick.WIFI ? 1 : i <= Quick.KEYS ? 2 : 3; }
+    private int group(int i) { return i <= Quick.LIGHT ? 0 : i <= Quick.WIFI ? 1 : i <= Quick.HOLD ? 2 : 3; }
     /** The top of a row; of the one after the last it is where the rows end. */
     private float rowTop(int row) {
       float t = PANEL_T + 26; int last = 0;
@@ -944,7 +964,7 @@ public class Home extends Activity {
     }
 
     private void tap(float x, float y) {
-      if (screen == LOCK) { unlock(); return; }
+      if (screen == LOCK) { unlock(welcome.goesOn(x, y)); return; }
       if (about) { for (int i = 0; i < 3; i++) { aboutBox(i); if (r.contains(x, y)) { aboutPress(i); return; } } back(); return; }
       if (faces != null) {
         for (int i = 0; i <= faces.length; i++) { faceBox(i); if (r.contains(x, y)) { feel.play(Feel.PRESS); face(i); return; } }
@@ -973,8 +993,8 @@ public class Home extends Activity {
     }
 
     private int at(float x, float y) {
-      int col = (int) ((x - GX) / GW), line = (int) Math.floor((y - GY + scroll) / GH), i = line * COLS + col;
-      return x < GX || col >= COLS || y < GTOP || line < 0 || i >= all.size() ? -1 : i;
+      int col = (int) ((x - GX) / GW), line = (int) Math.floor((y - GY + gridUp() + scroll) / GH), i = line * COLS + col;
+      return x < GX || col >= COLS || y < GTOP - gridUp() || line < 0 || i >= all.size() ? -1 : i;
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
@@ -992,10 +1012,19 @@ public class Home extends Activity {
       return done;
     }
 
+    private int lockKey = -1;
+    /** The welcome screen goes when the button is let go, or the game it goes on with would take the rest of the press for its own. */
+    @Override public boolean onKeyUp(int k, KeyEvent e) {
+      boolean mine = k == lockKey;
+      lockKey = -1;
+      if (!mine || screen != LOCK) return super.onKeyUp(k, e);
+      if (!e.isCanceled()) unlock(welcome.goesOn(k));
+      return true;
+    }
     @Override public boolean onKeyDown(int k, KeyEvent e) {
       touched = SystemClock.uptimeMillis(); invalidate();
       if (k == KeyEvent.KEYCODE_VOLUME_UP || k == KeyEvent.KEYCODE_VOLUME_DOWN || k == KeyEvent.KEYCODE_VOLUME_MUTE) return super.onKeyDown(k, e);
-      if (screen == LOCK) { if (e.getRepeatCount() == 0) unlock(); return true; }
+      if (screen == LOCK) { if (e.getRepeatCount() == 0) lockKey = k; return true; }
       int dx = k == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : k == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 0;
       int dy = k == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : k == KeyEvent.KEYCODE_DPAD_UP ? -1 : 0;
       if (dx != 0 || dy != 0) { move(dx, dy, e.getRepeatCount() > 0); return true; }
@@ -1084,6 +1113,7 @@ public class Home extends Activity {
     }
 
     private final RectF wide = new RectF();
+    private double flow = 20; private long drawn; // how long the background has been moving, in seconds
     private long touched = SystemClock.uptimeMillis();
     /** 1 while the player is there; 0 when left alone, or not looked at, and then the background rests. */
     private float calm() { return screen != LOCK && front && SystemClock.uptimeMillis() - touched < 180_000 ? 1 : 0; }
@@ -1099,99 +1129,52 @@ public class Home extends Activity {
       }
       if (fade < 1) { fade = Math.min(1, fade + 0.09f); moving = true; }
 
+      long at = SystemClock.uptimeMillis();
+      flow += Math.min(60, at - drawn) / 1000.0; drawn = at; // it goes on from where it rested
       c.save();
       c.scale(u, u);
+      if (screen == LOCK) {
+        float since = (at - wokeAt) / 1000f;
+        film.at(null);
+        welcome.draw(c, tall, since, flow, gold);
+        c.restore();
+        if (since < 2) postInvalidateOnAnimation(); else if (since < Welcome.LIVELY) soon(); // then still, should the screen be kept on
+        return;
+      }
       r.set(0, 0, 1920, tall);
       p.setColor(0xFFFFFFFF);
-      float now = SystemClock.uptimeMillis() / 1000f, calm = calm();
-      wide.set(-100 + 80 * (float) Math.sin(now / 9), -60 + 45 * (float) Math.sin(now / 7 + 1), 0, 0); wide.right = wide.left + 2120; wide.bottom = wide.top + tall + 120;
+      float calm = calm();
+      wide.set(-100 + 80 * (float) Math.sin(flow / 9), -60 + 45 * (float) Math.sin(flow / 7 + 1), 0, 0); wide.right = wide.left + 2120; wide.bottom = wide.top + tall + 120;
       film.draw(c, p, tall, u);
       if (film.shown() > 0) film.ground(c, p, back, tall, wide);
       else {
-        if (screen == LOCK) wide.set(r);
         if (fade < 1) c.drawBitmap(before, null, wide, p);
         p.setAlpha(Math.round(255 * fade));
         c.drawBitmap(back, null, wide, p);
         p.setAlpha(255);
       }
-      if (screen == LOCK) c.drawBitmap(dust, null, r, p);
-      else if (walls.now == null) { // the waves roll past each other
-        wide.set(-90 + 70 * (float) Math.sin(now / 6), -20 + 22 * (float) Math.sin(now / 4.3f), 0, 0); wide.right = wide.left + 2100; wide.bottom = wide.top + tall + 40;
-        p.setAlpha(170); c.drawBitmap(waves, null, wide, p);
-        c.save(); c.scale(-1, 1, 960, 0); wide.offset(60 * (float) Math.cos(now / 7.7f), 46); p.setAlpha(95); c.drawBitmap(waves, null, wide, p); c.restore();
-        p.setAlpha(255);
-      }
-      if (screen == LOCK) drawLock(c); else if (screen == LIBRARY) drawLibrary(c); else drawHome(c);
+      if (walls.now == null) welcome.silk.draw(c, p, tall, flow, 1 - 0.45f * film.shown());
+      if (screen == LIBRARY) drawLibrary(c); else drawHome(c);
       if (menu != null || view) drawMenu(c);
       if (panel) drawPanel(c);
       if (faces != null) drawFaces(c);
       if (about) drawAbout(c);
-      if (noteTitle != null && screen != LOCK) drawNotice(c);
+      if (noteTitle != null) drawNotice(c);
       c.restore();
       boolean still = front && menu == null && !view && !panel && faces == null && !about && noteTitle == null && !drive.busy() && zone == ROW && (screen == HOME || screen == LIBRARY && libZone == GRID);
-      App at = still ? current() : null;
-      film.at(at == null ? null : at.game);
-      if (moving) postInvalidateOnAnimation(); else if (film.moving() || calm > 0) postInvalidateDelayed(33);
+      App on = still ? current() : null;
+      film.at(on == null ? null : on.game);
+      if (moving) postInvalidateOnAnimation(); else if (film.moving() || calm > 0) soon();
     }
+    private final Runnable next = this::beat;
+    private boolean passed;
+    private void beat() { if (passed) invalidate(); else { passed = true; postOnAnimation(next); } }
+    /** Every other picture of the screen is enough for what moves slowly; one at a time, however many were asked for. */
+    private void soon() { removeCallbacks(next); passed = false; postOnAnimation(next); }
 
     private String clock() { return android.text.format.DateFormat.getTimeFormat(getContext()).format(new Date()); }
 
-    /** The welcome screen: the time and day on top, the logo beating in the middle, everything rising into place at a wake. */
-    private void drawLock(Canvas c) {
-      float now = (SystemClock.uptimeMillis() - wokeAt) / 1000f;
-      float in = ease(now / 0.7f), late = ease((now - 0.25f) / 0.7f);
-
-      String t = clock();
-      p.setShader(null); p.setTypeface(thin); p.setTextSize(230); p.setTextAlign(Paint.Align.CENTER); p.setLetterSpacing(-0.03f);
-      p.setColor(0xFFFFFFFF);
-      p.setShader(new LinearGradient(0, 170, 0, 350, 0xFFFFFFFF, 0xFFE9CFA6, Shader.TileMode.CLAMP));
-      p.setAlpha(Math.round(255 * in));
-      c.drawText(t, 960, 345 + 26 * (1 - in), p);
-      p.setShader(null); p.setLetterSpacing(0.16f); p.setTypeface(medium); p.setTextSize(27);
-      String day = new java.text.SimpleDateFormat(say("EEEE  ·  d 'tháng' M", "EEEE  ·  d MMMM"), vi() ? new Locale("vi") : Locale.ENGLISH).format(new Date()).toUpperCase(Locale.ROOT);
-      float half = p.measureText(day) / 2, y = 430 + 26 * (1 - late);
-      p.setColor(0xFFF1E4D0); p.setAlpha(Math.round(225 * late));
-      c.drawText(day, 960, y, p);
-      p.setLetterSpacing(0);
-      for (int i = -1; i < 2; i += 2) { // a hairline on each side, fading outwards
-        float x0 = 960 + i * (half + 30), x1 = x0 + i * 150 * late;
-        p.setShader(new LinearGradient(x0, 0, x1 + i, 0, 0xB3E9CFA6, 0x00E9CFA6, Shader.TileMode.CLAMP));
-        c.drawRect(Math.min(x0, x1), y - 11, Math.max(x0, x1), y - 9, p);
-      }
-      p.setShader(null);
-
-      // The beat: up fast, a small second one, then rest. A ring of light leaves the logo with each.
-      float turn = now % BEAT / BEAT, x = 960; y = 700;
-      float beat = bump(turn, 0.08f, 0.09f) + 0.45f * bump(turn, 0.26f, 0.08f), grow = (0.8f + 0.2f * late) * (1 + 0.10f * beat);
-      p.setStyle(Paint.Style.STROKE); p.setColor(0xFFFFFFFF);
-      for (int i = 0; i < 2; i++) {
-        float k = turn - 0.08f - i * 0.18f;
-        if (k <= 0 || k > 0.75f) continue;
-        k /= 0.75f;
-        float out = 1 - (1 - k) * (1 - k);
-        p.setStrokeWidth(5 - 4 * k); p.setAlpha(Math.round((i == 0 ? 130 : 70) * (1 - k) * (1 - k) * late));
-        c.drawCircle(x, y, 78 + 120 * out, p);
-      }
-      p.setStyle(Paint.Style.FILL);
-      p.setShader(new RadialGradient(x, y, 190, 0x66FFE9C8, 0x00FFE9C8, Shader.TileMode.CLAMP));
-      p.setAlpha(Math.round((90 + 165 * Math.min(1, beat)) * late));
-      c.drawCircle(x, y, 190, p);
-      p.setShader(null);
-      c.save(); c.scale(grow, grow, x, y);
-      p.setColor(0xFFFFFFFF); p.setAlpha(Math.round(255 * late));
-      p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(7); c.drawCircle(x, y, 76, p);
-      p.setStyle(Paint.Style.FILL); c.drawCircle(x, y, 57, p);
-      r.set(x - 40, y - 31, x + 40, y + 31); // the logo is white: painted dark on the white disc
-      p.setColorFilter(new PorterDuffColorFilter(0xFF14151C, PorterDuff.Mode.SRC_IN));
-      c.drawBitmap(logo, null, r, p);
-      p.setColorFilter(null);
-      c.restore();
-      p.setAlpha(255);
-      text(c, say("Nhấn nút bất kỳ để bắt đầu", "Press any button to start"), x, 890, 30, Typeface.DEFAULT, Math.round(200 * late) << 24 | 0xFFFFFF, Paint.Align.CENTER);
-      if (now < LIVELY) postInvalidateOnAnimation(); // then still, should the screen be kept on
-    }
     private float ease(float k) { k = 1 - Math.max(0, Math.min(1, k)); return 1 - k * k * k; }
-    private float bump(float at, float mid, float wide) { float k = (at - mid) / wide; return (float) Math.exp(-k * k * 2.5f); }
 
     private void drawHome(Canvas c) {
       drawBar(c);
@@ -1213,14 +1196,17 @@ public class Home extends Activity {
     }
     /** The name of what the player is at, large, with the little that matters under it. The same on every page. */
     private void head(Canvas c, String name, String under, Games.Game g) {
-      float size = 58, wide = 1180;
+      float size = 58, wide = 1180, up = up();
       p.setTypeface(medium); p.setTextSize(size);
       boolean two = p.measureText(name) > wide;
       if (two) { size = 48; }
-      lines(c, name, GX, two ? 232 : 284, size, medium, 0xFFFFFFFF, wide, 2, 56);
-      float y = 338;
+      lines(c, name, GX, (two ? 232 : 284) - up, size, medium, 0xFFFFFFFF, wide, 2, 56);
+      float y = 338 - up;
       text(c, under, GX + 2, y, 28, Typeface.DEFAULT, 0xB3FFFFFF, Paint.Align.LEFT);
-      if (g != null) score(c, g, GX, y + 64);
+      if (g == null) return;
+      boolean rated = score(c, g, GX, y + 64);
+      Ratings.Score s = ratings.of(g);
+      if (s != null && !s.words.isEmpty()) lines(c, s.words, rated ? 600 : GX + 2, y + 54, 24, Typeface.DEFAULT, 0xA6FFFFFF, 880, 2, 34);
     }
 
     /** On a game that is not on the Portal: a cloud, or how much of it has come. */
@@ -1249,10 +1235,11 @@ public class Home extends Activity {
       int st = g.here ? Drive.NO : drive.state(a.key);
       if (st == Drive.COMES && drive.all() > 0) return Games.size(drive.got()) + say(" trên ", " of ") + Games.size(drive.all());
       if (st != Drive.NO) return say("Đang chờ tải…", "Waiting to download…");
-      String played = when(a);
+      Ratings.Score s = ratings.of(g);
+      String played = when(a), what = s == null ? "" : (s.kind.isEmpty() ? "" : s.kind + "  ·  ") + (s.year == 0 ? "" : s.year + "  ·  ");
       if (times.of(a.key) >= 60_000) played += "  ·  " + Times.words(times.of(a.key));
-      if (a.used > 0) return played + (g.size > 0 ? "  ·  " + Games.size(g.size) : "");
-      return (g.size > 0 ? Games.size(g.size) + "  ·  " : "") + played;
+      if (a.used > 0) return what + played + (g.size > 0 ? "  ·  " + Games.size(g.size) : "");
+      return what + (g.size > 0 ? Games.size(g.size) + "  ·  " : "") + played;
     }
 
     private void drawBar(Canvas c) {
@@ -1331,12 +1318,12 @@ public class Home extends Activity {
       App a = current();
       if (a != null) head(c, a.name, a.game != null ? about(a) : "", a.game);
       else head(c, show == 1 ? say("Chưa có trò chơi nào trong máy", "No games on this Portal yet") : show == 3 ? say("Chưa có trò chơi yêu thích", "No favorites yet") : show == 4 ? say("Chưa có gì để chơi sau", "Nothing for later yet") : say("Chưa có gì ở đây", "Nothing here yet"), show > 0 ? say("Bấm Options để xem trò chơi khác.", "Press Options to see other games.") : "", null);
-      c.save(); c.clipRect(0, GTOP, 1920, tall);
+      c.save(); c.clipRect(0, GTOP - gridUp(), 1920, tall);
       for (int pass = 0; pass < 2; pass++) for (int i = 0; i < all.size(); i++) { // the picked one last, over the others
         boolean on = i == libSel && libZone == GRID && zone == ROW;
         if (on != (pass == 1)) continue;
-        float y = GY + i / COLS * GH - scroll, x = GX + i % COLS * GW;
-        if (y > tall || y + GH < GTOP) continue;
+        float y = GY - gridUp() + i / COLS * GH - scroll, x = GX + i % COLS * GW;
+        if (y > tall || y + GH < GTOP - gridUp()) continue;
         cover(c, all.get(i), x, y, GS, on);
       }
       c.restore();
@@ -1357,7 +1344,7 @@ public class Home extends Activity {
     }
     private long picked; // when the player came to this one
     // The page for the player: shelves of what was played last, the favorites, what is for later and what is still new, and how much was played.
-    private static final float YT = 560, YS = 216, YF = 268, YG = 22, YH = 372; // the top of the first shelf; a cover, the picked one, their gap; from shelf to shelf
+    private static final float YT = 446, YS = 250, YF = 306, YG = 22, YH = 412; // the top of the first shelf; a cover, the picked one, their gap; from shelf to shelf
     private final class Line {
       final String name; final List<App> apps; final boolean stats; int at; float off;
       Line(String name, List<App> apps, boolean stats) { this.name = name; this.apps = apps; this.stats = stats; }
@@ -1533,51 +1520,6 @@ public class Home extends Activity {
         if (i == menuSel) { r.inset(6, 6); p.setColor(0x24FFFFFF); c.drawRoundRect(r, 16, 16, p); ring(c, 16); }
         text(c, t[i], 680, y + 11, 31, Typeface.DEFAULT, 0xFFFFFFFF, Paint.Align.LEFT);
       }
-    }
-
-    /** The console's thin waves and a few specks, drawn once into a picture. */
-    private Bitmap waves() {
-      Bitmap b = Bitmap.createBitmap(1440, 810, Bitmap.Config.ALPHA_8);
-      Canvas c = new Canvas(b);
-      c.scale(0.75f, 0.75f);
-      Paint q = new Paint(Paint.ANTI_ALIAS_FLAG); q.setStyle(Paint.Style.STROKE); q.setStrokeWidth(1.3f);
-      Path w = new Path();
-      for (int band = 0; band < 2; band++) for (int n = 0; n < 22; n++) {
-        float t = n / 21f;
-        w.rewind();
-        for (int x = 0; x <= 1920; x += 24) {
-          float k = x / 1920f, y = band == 0 ? 785 - 220 * (float) Math.sin(k * 2.6 - 0.35) * (1 - t * 0.72f) - 30 * k
-              : 850 - 120 * (float) Math.sin(k * 2.2 - 0.5) * (1 - t * 0.6f) + 26 * (float) Math.sin(k * 7);
-          if (x == 0) w.moveTo(x, y); else w.lineTo(x, y);
-        }
-        q.setAlpha(Math.round((band == 0 ? 14 : 9) + 40 * t * t * t));
-        c.drawPath(w, q);
-      }
-      specks(c, new Random(5), 70, 3, 0, 1080, 150);
-      return b;
-    }
-    /** The welcome screen's warm lights along the bottom. */
-    private Bitmap dust() {
-      Bitmap b = Bitmap.createBitmap(960, 540, Bitmap.Config.ARGB_8888); // soft lights: half size is enough
-      Canvas c = new Canvas(b);
-      c.scale(0.5f, 0.5f);
-      Paint q = new Paint();
-      q.setShader(new LinearGradient(0, 0, 620, 700, 0x5CE8D2C0, 0, Shader.TileMode.CLAMP));
-      c.drawPaint(q);
-      specks(c, new Random(11), 60, 3, 0, 1080, 170);
-      Random g = new Random(3);
-      q = new Paint(Paint.ANTI_ALIAS_FLAG);
-      for (int i = 0; i < 90; i++) {
-        float x = g.nextFloat() * 1920, y = 1080 - (float) Math.abs(g.nextGaussian()) * 170 - 20, s = 3 + g.nextFloat() * g.nextFloat() * 17;
-        int col = Color.HSVToColor(40 + g.nextInt(150), new float[] {28 + g.nextFloat() * 14, 0.45f, 1});
-        q.setShader(new RadialGradient(x, y, s, new int[] {col, col, col & 0xFFFFFF}, new float[] {0, 0.6f, 1}, Shader.TileMode.CLAMP));
-        c.drawCircle(x, y, s, q);
-      }
-      return b;
-    }
-    private void specks(Canvas c, Random g, int n, float big, float from, float to, int most) {
-      Paint q = new Paint(Paint.ANTI_ALIAS_FLAG); q.setColor(0xFFFFFFFF);
-      for (int i = 0; i < n; i++) { q.setAlpha(20 + g.nextInt(most)); c.drawCircle(g.nextFloat() * 1920, from + g.nextFloat() * (to - from), 0.8f + g.nextFloat() * big, q); }
     }
   }
 }

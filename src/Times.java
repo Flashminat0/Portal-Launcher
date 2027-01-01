@@ -23,6 +23,8 @@ final class Times {
     if (ms > 5000) e.putLong("t:" + key, of(key) + ms).putLong(day(0), p.getLong(day(0), 0) + ms);
     e.apply();
   }
+  /** Whether a game was opened and the player has not been back since. */
+  boolean playing() { return p.contains("now"); }
   void wake() { if (p.contains("now") && p.getLong("since", 0) == 0) p.edit().putLong("since", System.currentTimeMillis()).apply(); }
 
   long of(String key) { return p.getLong("t:" + key, 0); }

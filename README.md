@@ -16,7 +16,8 @@ A light home screen for a PlayStation Portal that runs Android. It is made for t
 - **Pin** an app and it stays in front.
 - **Nothing but the games on the screen.** The name, what others think of it and the covers; everything else is in the Options menu, filters, order and sync too.
 - **A look at a game** before you play: stay on it for two seconds and its title and a scene, or a clip of yours, play where its cover is.
-- **Welcome screen** with the time and date when the Portal wakes on the home screen.
+- **Welcome screen** with the time, the date and the game you were playing. Cross goes on with it, any other button goes home. It is also there when the Portal went to sleep in a game.
+- **Hold PS for home**, from any app and any game.
 - **Quick controls**: volume, brightness, Bluetooth, Wi-Fi, button sounds, controller rumble and light, keyboard, background, updates.
 - **Controller keyboard**: type in any app without touching the screen. Every key has its button, you can also point by tilting the Portal, and it comes in three sizes for typing by touch. English and Vietnamese (Telex), signs, accents and emoji.
 - **Backgrounds**: the colour of the app, five scenes, or a picture of your own.
@@ -100,7 +101,7 @@ Covers come from the free collection of [libretro](https://thumbnails.libretro.c
 
 ### Ratings
 
-With a free key from [RAWG](https://rawg.io/apidocs) a game shows its Metacritic score in a ring and the players' stars. Put `rawg=` and your key on a line of its own in `ROMs/drive.txt`. Ratings are by [RAWG](https://rawg.io); only a game's name and console go there.
+With a free key from [RAWG](https://rawg.io/apidocs) a game shows its Metacritic score in a ring and the players' stars. Put `rawg=` and your key on a line of its own in `ROMs/drive.txt`. The kind of game, its year and a few words about it come along. All of it is by [RAWG](https://rawg.io); only a game's name and console go there.
 
 ### Games in Google Drive
 
@@ -123,9 +124,10 @@ A game that is only in Google Drive has a cloud on it. Press it and it downloads
 ### Optional
 
 - **Hide Android's three buttons under the keyboard:** they belong to the system. Choose gesture navigation in Android's settings and they are gone.
+- **Hold PS for home:** Android goes home with the PS button only when the app in front has no use for it, and RetroArch takes it for its own menu. Open Quick controls, press **Hold PS for home** and turn it on in Android's accessibility settings. Only the PS button is looked at, nothing on the screen is read, and a single press still does what it did. In Sony's own app a hold stays the PS5's.
 - **Turn screen off:** press the power sign beside your picture and allow it once. Android calls this a "device admin app"; the only right asked for is locking the screen. Turn it off again in Android's device admin settings before you uninstall the launcher.
 - **Brightness:** open Quick controls, press Brightness and allow it once.
-- **No lock screen after sleeping in another app:** Android shows its own lock screen there. To turn it off, set **Settings > Security > Screen lock** to **None**. The Portal then opens at once when the power button is pressed, also by accident.
+- **No lock screen after sleeping in another app:** Android shows its own lock screen there, except in a game opened from here. To turn it off, set **Settings > Security > Screen lock** to **None**. The Portal then opens at once when the power button is pressed, also by accident.
 - **A Remote Play app opens by itself at every wake:** the Portal's controller reconnects over USB at each wake, and some apps open on that signal. Portal Launcher takes that signal instead. The first time, Android asks which app to use for the USB device: choose **Portal Launcher** (Do not open an app) and **Always**. If you installed `Quiet-Pad.apk` from 1.0, uninstall it, it is now built in.
 
 ## Buttons
@@ -134,7 +136,8 @@ A game that is only in Google Drive has a cloud on it. Press it and it downloads
 | :--- | :--- |
 | Cross | Open |
 | Circle | Back |
-| Triangle, or Home on the home screen | Quick controls |
+| Triangle, or PS on the home screen | Quick controls |
+| PS, held | The home screen, from anywhere (see Optional) |
 | Square | Look in Google Drive for new games, and sync the saves |
 | Options, or hold an app | App menu: where it shows, info, uninstall |
 | L1 / R1 | For you / Games / Apps |

@@ -20,7 +20,7 @@ final class Film implements TextureView.SurfaceTextureListener {
   private final Handler ui = new Handler(Looper.getMainLooper());
   private final ExecutorService find = Executors.newSingleThreadExecutor();
   private final Runnable begin = this::begin;
-  private final Matrix m = new Matrix();
+  private static final Matrix m = new Matrix();
   private final RectF box = new RectF();
   private Games.Game game;
   private String key;
@@ -102,13 +102,16 @@ final class Film implements TextureView.SurfaceTextureListener {
       if (l.leftMargin != a || l.topMargin != b || l.width != d || l.height != e) { l.leftMargin = a; l.topMargin = b; l.width = d; l.height = e; ui.post(() -> view.setLayoutParams(l)); }
       return;
     }
-    long t = SystemClock.uptimeMillis() - since;
-    int n = stills.size(), at = (int) (t / EACH % n);
-    float in = (t % EACH) / (float) EACH;
-    if (n > 1 && in < 0.15f && t > EACH) one(c, p, stills.get((at + n - 1) % n), 1, 1 + in); // the one before, under the new one
-    one(c, p, stills.get(at), n > 1 && t > EACH ? Math.min(1, in / 0.15f) : 1, in);
+    scenes(c, p, stills, SystemClock.uptimeMillis() - since, box);
   }
-  private void one(Canvas c, Paint p, Bitmap b, float alpha, float in) {
+  /** Pictures one after the other, filling a place on the screen and slowly growing; t since the first. */
+  static void scenes(Canvas c, Paint p, List<Bitmap> l, long t, RectF box) {
+    int n = l.size(), at = (int) (t / EACH % n);
+    float in = (t % EACH) / (float) EACH;
+    if (n > 1 && in < 0.15f && t > EACH) one(c, p, l.get((at + n - 1) % n), 1, 1 + in, box); // the one before, under the new one
+    one(c, p, l.get(at), n > 1 && t > EACH ? Math.min(1, in / 0.15f) : 1, in, box);
+  }
+  private static void one(Canvas c, Paint p, Bitmap b, float alpha, float in, RectF box) {
     float k = Math.max(box.width() / b.getWidth(), box.height() / b.getHeight()) * (1.01f + 0.04f * in);
     float w = b.getWidth() * k, h = b.getHeight() * k;
     to.set(box.right - w, box.centerY() - h / 2, box.right, box.centerY() + h / 2); // it grows away from the edge
@@ -116,10 +119,10 @@ final class Film implements TextureView.SurfaceTextureListener {
     c.drawBitmap(b, null, to, p);
     p.setAlpha(255);
   }
-  private final RectF to = new RectF();
+  private static final RectF to = new RectF();
   /** The background over it: whole at the left, so that words are read, and thinner to the right, where the game comes through. */
-  void ground(Canvas c, Paint p, Bitmap back, float tall, RectF at) {
-    float s = shown(), from = Math.max(0, box.left);
+  void ground(Canvas c, Paint p, Bitmap back, float tall, RectF at) { ground(c, p, back, tall, at, Math.max(0, box.left), shown()); }
+  static void ground(Canvas c, Paint p, Bitmap back, float tall, RectF at, float from, float s) {
     int[] a = {alpha(1, s), alpha(0.96f, s), alpha(0.78f, s), alpha(0.5f, s), alpha(0.36f, s)};
     BitmapShader b = new BitmapShader(back, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
     m.setScale(at.width() / back.getWidth(), at.height() / back.getHeight()); m.postTranslate(at.left, at.top); b.setLocalMatrix(m);

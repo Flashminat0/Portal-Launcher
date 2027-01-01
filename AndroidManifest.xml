@@ -15,6 +15,9 @@
     <intent><action android:name="android.settings.INPUT_METHOD_SETTINGS"/></intent>
     <intent><action android:name="android.settings.action.MANAGE_WRITE_SETTINGS"/><data android:scheme="package"/></intent>
     <intent><action android:name="android.app.action.ADD_DEVICE_ADMIN"/></intent>
+    <intent><action android:name="android.settings.ACCESSIBILITY_SETTINGS"/></intent>
+    <!-- Sony's own app, where holding the PS button is the PS5's -->
+    <package android:name="com.playstation.qlite.qmaster"/>
     <!-- what opens the games -->
     <package android:name="com.retroarch.aarch64"/>
     <package android:name="com.retroarch"/>
@@ -37,6 +40,9 @@
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity>
+    <activity android:name=".Wake" android:exported="false" android:launchMode="singleInstance" android:taskAffinity="" android:excludeFromRecents="true"
+        android:showWhenLocked="true" android:screenOrientation="sensorLandscape"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"/>
     <activity android:name=".Quiet" android:label="@string/quiet" android:exported="true" android:theme="@android:style/Theme.NoDisplay"
         android:excludeFromRecents="true" android:noHistory="true" android:showWhenLocked="true" android:taskAffinity="">
       <intent-filter><action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"/></intent-filter>
@@ -45,6 +51,10 @@
     <service android:name=".Keys" android:label="@string/keys" android:exported="true" android:permission="android.permission.BIND_INPUT_METHOD">
       <intent-filter><action android:name="android.view.InputMethod"/></intent-filter>
       <meta-data android:name="android.view.im" android:resource="@xml/keys"/>
+    </service>
+    <service android:name=".Hold" android:label="@string/hold" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+      <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+      <meta-data android:name="android.accessibilityservice" android:resource="@xml/hold"/>
     </service>
     <provider android:name=".Hand" android:authorities="com.kyozx.portalhome.games" android:exported="false" android:grantUriPermissions="true"/>
     <receiver android:name=".Sleep" android:label="@string/app" android:exported="true" android:permission="android.permission.BIND_DEVICE_ADMIN">

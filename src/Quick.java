@@ -8,7 +8,7 @@ import android.provider.Settings;
 
 /** What the quick panel reads and changes. Nothing is changed unless its row is moved or pressed. */
 final class Quick {
-  static final int VOLUME = 0, LIGHT = 1, BLUETOOTH = 2, WIFI = 3, SOUND = 4, TOUCH = 5, LAMP = 6, KEYS = 7, WALL = 8, SYNC = 9, SETTINGS = 10, SLEEP = 11, ABOUT = 12, ROWS = 13;
+  static final int VOLUME = 0, LIGHT = 1, BLUETOOTH = 2, WIFI = 3, SOUND = 4, TOUCH = 5, LAMP = 6, KEYS = 7, HOLD = 8, WALL = 9, SYNC = 10, SETTINGS = 11, SLEEP = 12, ABOUT = 13, ROWS = 14;
   private final Activity a;
   private final AudioManager audio;
   private final Feel feel;
@@ -29,6 +29,7 @@ final class Quick {
       case ABOUT: return Home.say("Cập nhật, thông tin", "Updates & about");
       case KEYS: return Home.say("Bàn phím tay cầm", "Controller keyboard");
       case LAMP: return Home.say("Đèn tay cầm", "Controller light");
+      case HOLD: return Home.say("Giữ nút PS để về đây", "Hold PS for home");
       default: return Home.say("Rung tay cầm", "Controller rumble");
     }
   }
@@ -43,6 +44,7 @@ final class Quick {
     if (row == WIFI) return online ? Home.say("Đã nối", "Connected") : Home.say("Chưa nối", "Not connected");
     if (row == LAMP) return "›";
     if (row == KEYS) return keysChosen() ? Home.say("Đang dùng", "In use") : keysOn() ? Home.say("Bấm để chọn", "Press to choose") : Home.say("Bấm để bật", "Press to turn on");
+    if (row == HOLD) return Home.say("Bấm để bật", "Press to turn on");
     if (row == WALL || row == SETTINGS) return "›";
     if (toggle(row)) return on(row) ? Home.say("Bật", "On") : Home.say("Tắt", "Off");
     if (row != BLUETOOTH) return "";
@@ -57,6 +59,7 @@ final class Quick {
   void look() {
     java.util.Arrays.fill(has, true);
     has[SYNC] = drive;
+    has[HOLD] = !Hold.on(a) && opens(a, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); // once it is on there is nothing to choose
     has[SETTINGS] = opens(a, new Intent(Settings.ACTION_SETTINGS));
     has[SLEEP] = Sleep.can(a);
     has[LIGHT] = light() || opens(a, brightness());
@@ -107,6 +110,10 @@ final class Quick {
     else if (row == KEYS) {
       turning = true; go(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
       android.widget.Toast.makeText(a, Home.say("Bật \"Bàn phím Portal\" rồi quay lại", "Turn on \"Portal Keyboard\", then go back"), android.widget.Toast.LENGTH_LONG).show();
+    }
+    else if (row == HOLD) {
+      go(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+      android.widget.Toast.makeText(a, Home.say("Bật \"Giữ nút PS để về màn hình chính\" rồi quay lại", "Turn on \"Hold PS for home\", then go back"), android.widget.Toast.LENGTH_LONG).show();
     }
     else if (row == WIFI) go(new Intent(Settings.ACTION_WIFI_SETTINGS));
     else if (row == BLUETOOTH) go(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
