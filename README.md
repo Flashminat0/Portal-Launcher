@@ -128,7 +128,7 @@ Turn it on once: quick controls, **Controller keyboard**, switch on **Portal Key
 | All files | To see your games and saves | When you press **Show my games** |
 | Accessibility | To notice the PS button being held. Nothing on the screen is read | When you turn on **Hold PS for home** |
 | Change system settings | Brightness | When you press it |
-| Install apps | To update itself. Android asks again each time | When you press **Update** |
+| Install apps | To update itself | The first time you press **Update** |
 | Device admin | To turn the screen off. Locking is the only right it asks for | When you press it |
 | Debugging port | The controller's light | When you choose a light |
 

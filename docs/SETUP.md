@@ -30,6 +30,8 @@ Steps 1 to 3 give you a working launcher with your games in Google Drive. Everyt
 
 To go back, choose the old home app in the same place.
 
+**To update later,** press **Triangle**, then **Updates & about > Check for updates**, and press it again when it offers a new version. The first time, Android opens a page where you turn on **Allow from this source**. The update then installs, and you go back with the Home button. Games, saves and settings stay.
+
 ## 2. Set up RetroArch
 
 RetroArch plays everything except PSP. For PSP, install [PPSSPP](https://www.ppsspp.org).
