@@ -173,30 +173,57 @@ final class Covers {
     if (!first.equals(name)) return picture(art, kind, first);
     throw new FileNotFoundException(kind + ": " + name);
   }
-  /** A game's title and a scene from it, for a look at it. What is found goes the way of the other covers. */
+  private final ExecutorService scene = Executors.newFixedThreadPool(2), second = Executors.newFixedThreadPool(2); // not in the covers' line: the player waits for these
+  private final Map<String, List<java.util.function.Consumer<List<Bitmap>>>> looking = new HashMap<>();
+  /** A game's title and a scene from it, for a look at it. What is found goes the way of the other covers. Told twice when the title is here first. */
   void stills(Games.Game g, java.util.function.Consumer<List<Bitmap>> then) {
-    net.execute(() -> {
+    String key = g.key();
+    synchronized (looking) {
+      List<java.util.function.Consumer<List<Bitmap>>> w = looking.get(key);
+      if (w != null) { w.add(then); return; } // on their way already
+      looking.put(key, new ArrayList<>(Collections.singletonList(then)));
+    }
+    scene.execute(() -> {
       List<Bitmap> l = new ArrayList<>();
-      Hacks.Hack h = hacks.of(g);
-      if (h != null && h.count > 0) { scenes(g, h, l); ui.post(() -> then.accept(l)); return; }
-      for (String kind : new String[] {"Titles", "Snaps"}) try {
-        File f = new File(dir, name(g.key() + "#" + kind));
-        Bitmap b = f.exists() ? BitmapFactory.decodeFile(f.getPath()) : null;
-        if (b != null) f.setLastModified(System.currentTimeMillis());
+      try {
+        Hacks.Hack h = hacks.of(g);
+        if (h != null && h.count > 0) scenes(g, h, l);
         else {
-          if (System.currentTimeMillis() - kept.getLong(kind + " " + g.key(), 0) < 7 * DAY || waits(kind + " " + g.key())) continue;
-          String n = Match.best(g.file.getName(), list(g.art));
-          byte[] p = n == null ? null : picture(g.art, kind, n);
-          b = p == null ? null : BitmapFactory.decodeByteArray(p, 0, p.length);
-          if (b == null) throw new FileNotFoundException(kind);
-          write(f, p);
+          Future<Bitmap> snap = second.submit(() -> still(g, "Snaps"));
+          Bitmap title = still(g, "Titles");
+          if (title != null) { l.add(title); if (!snap.isDone()) tell(key, new ArrayList<>(l), false); }
+          Bitmap b = snap.get();
+          if (b != null) l.add(b);
         }
-        l.add(b.getHeight() > b.getWidth() ? Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight() / 2) : b); // two screens, one over the other: the upper one
-      }
-      catch (FileNotFoundException e) { kept.edit().putLong(kind + " " + g.key(), System.currentTimeMillis()).apply(); }
-      catch (IOException | RuntimeException e) { android.util.Log.i("Covers", g.title + " " + kind + ": " + e); failed.put(kind + " " + g.key(), System.currentTimeMillis()); }
-      ui.post(() -> then.accept(l));
+      } catch (InterruptedException | ExecutionException | RuntimeException e) { android.util.Log.i("Covers", g.title + ": " + e); }
+      tell(key, l, true);
     });
+  }
+  private void tell(String key, List<Bitmap> l, boolean all) {
+    ui.post(() -> {
+      List<java.util.function.Consumer<List<Bitmap>>> w;
+      synchronized (looking) { w = all ? looking.remove(key) : new ArrayList<>(looking.get(key)); }
+      for (java.util.function.Consumer<List<Bitmap>> t : w) t.accept(l);
+    });
+  }
+  private Bitmap still(Games.Game g, String kind) {
+    try {
+      File f = new File(dir, name(g.key() + "#" + kind));
+      Bitmap b = f.exists() ? BitmapFactory.decodeFile(f.getPath()) : null;
+      if (b != null) f.setLastModified(System.currentTimeMillis());
+      else {
+        if (System.currentTimeMillis() - kept.getLong(kind + " " + g.key(), 0) < 7 * DAY || waits(kind + " " + g.key())) return null;
+        String n = Match.best(g.file.getName(), list(g.art));
+        byte[] p = n == null ? null : picture(g.art, kind, n);
+        b = p == null ? null : BitmapFactory.decodeByteArray(p, 0, p.length);
+        if (b == null) throw new FileNotFoundException(kind);
+        write(f, p);
+      }
+      return b.getHeight() > b.getWidth() ? Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight() / 2) : b; // two screens, one over the other: the upper one
+    }
+    catch (FileNotFoundException e) { kept.edit().putLong(kind + " " + g.key(), System.currentTimeMillis()).apply(); }
+    catch (IOException | RuntimeException e) { android.util.Log.i("Covers", g.title + " " + kind + ": " + e); failed.put(kind + " " + g.key(), System.currentTimeMillis()); }
+    return null;
   }
   /** A hack's scenes, which are one picture with all of them one under the other. */
   private void scenes(Games.Game g, Hacks.Hack h, List<Bitmap> l) {
@@ -241,8 +268,9 @@ final class Covers {
   /** The pictures in Google Drive are others now: each is looked at once more when it is next on the screen. */
   void anew() { asked.clear(); tiles.evictAll(); bigKey = null; ready.run(); }
 
-  private final Map<String, List<String>> lists = new HashMap<>(); // on the net thread only
-  private List<String> list(String art) throws IOException {
+  private final Map<String, List<String>> lists = new HashMap<>();
+  private List<String> list(String art) throws IOException { synchronized (lists) { return listed(art); } } // one asks, the others wait for it
+  private List<String> listed(String art) throws IOException {
     List<String> l = lists.get(art);
     if (l != null) return l;
     File f = new File(dir, art + ".txt");
@@ -263,13 +291,14 @@ final class Covers {
   private static byte[] get(String from, int most) throws IOException {
     HttpURLConnection u = (HttpURLConnection) new URL(from).openConnection();
     u.setConnectTimeout(10000); u.setReadTimeout(20000);
+    boolean whole = false;
     try {
       if (u.getResponseCode() == 404) throw new FileNotFoundException("HTTP 404");
       if (u.getResponseCode() != 200) throw new IOException("HTTP " + u.getResponseCode());
       ByteArrayOutputStream o = new ByteArrayOutputStream();
       try (InputStream in = u.getInputStream()) { byte[] b = new byte[16384]; int n; while ((n = in.read(b)) > 0) { o.write(b, 0, n); if (o.size() > most) throw new IOException("too big"); } }
-      return o.toByteArray();
-    } finally { u.disconnect(); }
+      whole = true; return o.toByteArray();
+    } finally { if (!whole) u.disconnect(); } // one read to its end serves the next picture too
   }
   private static void write(File to, byte[] b) throws IOException {
     File part = new File(to.getPath() + ".part");

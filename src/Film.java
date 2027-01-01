@@ -11,7 +11,7 @@ import java.util.concurrent.*;
 /** A moment of the picked game, faintly behind the home screen once the player has stayed on it for two seconds: a clip streamed from the
  *  player's Google Drive, else its title and a scene from it, slowly moving. Nothing of a clip is kept on the Portal. */
 final class Film implements TextureView.SurfaceTextureListener {
-  private static final long WAIT = 2000, EACH = 4500; // before it starts; for one picture
+  private static final long EARLY = 450, WAIT = 1300, EACH = 4500; // before its pictures are fetched; before it starts; for one picture
   private final TextureView view;
   private final Covers covers;
   private final Drive drive;
@@ -19,7 +19,7 @@ final class Film implements TextureView.SurfaceTextureListener {
   private final Runnable redraw;
   private final Handler ui = new Handler(Looper.getMainLooper());
   private final ExecutorService find = Executors.newSingleThreadExecutor();
-  private final Runnable begin = this::begin;
+  private final Runnable begin = this::begin, early = this::early;
   private static final Matrix m = new Matrix();
   private final RectF box = new RectF();
   private Games.Game game;
@@ -41,8 +41,10 @@ final class Film implements TextureView.SurfaceTextureListener {
     if (Objects.equals(k, key)) { if (player != null && drive.busy()) { end(); since = 0; still(g); } return; } // a clip is streamed: a game on its way needs the line more
     stop();
     key = k; game = g;
-    if (g != null) ui.postDelayed(begin, WAIT);
+    if (g != null) { ui.postDelayed(early, EARLY); ui.postDelayed(begin, WAIT); }
   }
+  /** Gets the pictures here while the player looks at the name, so that they are there in time. */
+  private void early() { Games.Game g = game; if (g != null) find.execute(() -> { if (drive.clip(g) == null) covers.stills(g, l -> {}); }); }
   private void begin() {
     Games.Game g = game;
     if (g == null) return;
@@ -52,7 +54,7 @@ final class Film implements TextureView.SurfaceTextureListener {
     });
   }
   private void still(Games.Game g) {
-    covers.stills(g, l -> { if (g.key().equals(key) && !l.isEmpty() && since == 0) { stills = l; ratio = l.get(0).getWidth() / (float) l.get(0).getHeight(); since = SystemClock.uptimeMillis(); redraw.run(); } });
+    covers.stills(g, l -> { if (g.key().equals(key) && since != 0 && stills != null && l.size() > stills.size()) stills = l; else if (g.key().equals(key) && !l.isEmpty() && since == 0) { stills = l; ratio = l.get(0).getWidth() / (float) l.get(0).getHeight(); since = SystemClock.uptimeMillis(); redraw.run(); } });
   }
   private void play(String id) {
     clip = id;
@@ -87,7 +89,7 @@ final class Film implements TextureView.SurfaceTextureListener {
   }
   /** From the start, with what is there now. */
   void again() { Games.Game g = game; stop(); at(g); }
-  void stop() { ui.removeCallbacks(begin); end(); key = null; game = null; stills = null; since = 0; }
+  void stop() { ui.removeCallbacks(early); ui.removeCallbacks(begin); end(); key = null; game = null; stills = null; since = 0; }
 
   /** 0 before it is there, 1 when it is all there; the cover makes way by as much. */
   float shown() { return since == 0 ? 0 : Math.min(1, (SystemClock.uptimeMillis() - since) / 900f); }

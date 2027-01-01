@@ -138,7 +138,7 @@ final class You extends Page {
     if (Objects.equals(key, sceneOf)) return;
     sceneOf = key; scenes = new ArrayList<>();
     if (last != null) h.covers.tile(last.game); // its cover is not on the card, but its colours are
-    if (last != null) h.covers.stills(last.game, l -> { if (Objects.equals(key, sceneOf)) { scenes = l; began = android.os.SystemClock.uptimeMillis(); s.invalidate(); } });
+    if (last != null) h.covers.stills(last.game, l -> { if (Objects.equals(key, sceneOf)) { if (scenes.isEmpty()) began = android.os.SystemClock.uptimeMillis(); scenes = l; s.invalidate(); } });
   }
 
   // ---- Steps
